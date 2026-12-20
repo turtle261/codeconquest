@@ -1,0 +1,2 @@
+make -C raylib/src CC="${CC}" CUSTOM_CFLAGS="${CFLAGS}"
+if [ -d ./raylib ]; then  make -C raylib/src clean && make -C raylib/src AR="${AR}" CC="${CC}" CUSTOM_CFLAGS="${CFLAGS}"  && cp raylib/src/libraylib.a ./include; else git clone https://github.com/raysan5/raylib && make -C raylib/src clean && make -C raylib/src AR="${AR}" CC="${CC}" CUSTOM_CFLAGS="${CFLAGS}"  && cp raylib/src/libraylib.a ./include; fi

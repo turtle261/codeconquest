@@ -1,0 +1,17 @@
+CC=gcc
+AR=ar
+CFLAGS=-march=native -flto=auto -O3 
+CEXTRA=-Wall -pedantic -Wextra -Werror
+
+
+main:
+	${CC}  main.c  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread -o m ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+
+
+dep:
+	AR=$(AR) CFLAGS="$(CFLAGS)" CC="$(CC)" bash build_raylib.sh
+	bash -c " cd box3d && ./build.sh"
+clean:
+	make -C raylib/src clean
+	rm -rf box3d/build box3d/.fetchcontent-cache
+	rm a.out m ./include/*.a
