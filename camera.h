@@ -12,7 +12,7 @@ retval->camera = camera;
 #include "include/raymath.h"
 #include "include/rcamera.h"
 
-#define RTS_PAN_SPEED 20.0f  /* ground units per second */
+#define RTS_PAN_SPEED 35.0f  /* ground units per second */
 #define RTS_ORBIT_SPEED 1.5f /* radians per second */
 #define RTS_ZOOM_STEP 2.0f   /* units per wheel notch */
 #define RTS_MIN_DIST 5.0f
