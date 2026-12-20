@@ -1,9 +1,12 @@
 /* 3D Physics Game Engine */
 
+#pragma once
 #include "box3d/include/box3d/box3d.h"
 
+#include "box3d/include/box3d/types.h"
 #include "camera.h"
 #include "include/raylib.h"
+#include "include/raymath.h"
 #include "include/rcamera.h"
 #include "include/rlgl.h"
 #include <math.h>
@@ -26,6 +29,8 @@
 #define GROUND_TILE_SIZE                                                       \
   4.0f /* world units covered by one copy of ground.png */
 
+#define MAX_UNIQUE_MODEL_SOURCES 64
+
 static inline void draw_ground(Texture2D tex, Vector3 c, Vector2 size) {
   float hx = size.x / 2, hz = size.y / 2;
   float u = size.x / GROUND_TILE_SIZE, v = size.y / GROUND_TILE_SIZE;
@@ -45,7 +50,7 @@ static inline void draw_ground(Texture2D tex, Vector3 c, Vector2 size) {
   rlEnd();
   rlSetTexture(0);
 }
-
+/* General helper functions */
 static inline Vector3 to_vec3(b3Vec3 v) { return (Vector3){v.x, v.y, v.z}; }
 
 static inline b3Vec3 to_b3vec3(Vector3 v) { return (b3Vec3){v.x, v.y, v.z}; }
@@ -162,4 +167,64 @@ void step_world(World *this) {
 void end_world_step(void) {
   EndMode3D();
   EndDrawing();
+}
+
+typedef struct Entity {
+  Model model;
+  Vector3 scale;
+  b3BodyId body_id;
+  b3ShapeId shape_id;
+} Entity;
+
+/* Once a model is loaded by Raylib, we need to convert it's shape into a
+ * physical hull for the physics engine. This does that. */
+static inline b3HullData *hull_from_mesh(Mesh mesh, Vector3 scale) {
+  b3Vec3 *pts = malloc(mesh.vertexCount * sizeof(b3Vec3));
+  for (int i = 0; i < mesh.vertexCount; i++) {
+    pts[i] = (b3Vec3){mesh.vertices[i * 3 + 0] * scale.x,
+                      mesh.vertices[i * 3 + 1] * scale.y,
+                      mesh.vertices[i * 3 + 2] * scale.z};
+  }
+  b3HullData *hull = b3CreateHull(
+      pts, mesh.vertexCount,
+      44); // check what the 64 limit means (it means max vertex count)
+  free(pts);
+  return hull;
+}
+
+/* Create an entity, register it's physics, to be passed to draw_entities for
+ * rendering */
+Entity *create_entity(World *world, char *model_source, b3Vec3 position) {
+  Entity *retval = calloc(1, sizeof(Entity));
+  retval->model = LoadModel(model_source);
+  retval->scale = (Vector3){1.0f, 1.0f, 1.0f};
+  b3BodyDef bodyDef = b3DefaultBodyDef();
+  bodyDef.type = b3_dynamicBody;
+  bodyDef.position = position;
+  b3ShapeDef shapeDef = b3DefaultShapeDef();
+  shapeDef.density = 1.0f;
+  shapeDef.baseMaterial.friction = 0.3f;
+  retval->body_id = b3CreateBody(world->world_id, &bodyDef);
+  b3HullData *hull_data =
+      hull_from_mesh(retval->model.meshes[0], retval->scale);
+  retval->shape_id = b3CreateHullShape(retval->body_id, &shapeDef, hull_data);
+  b3DestroyHull(hull_data);
+
+  return retval;
+}
+
+/* Because once the entities are created, they are registered in the physical
+ * world, they only need to be drawn. */
+static inline void draw_entities(Entity **array_of_entities,
+                                 unsigned long long len) {
+  for (unsigned long long i = 0; i < len; ++i) {
+    b3Quat q = b3Body_GetRotation(array_of_entities[i]->body_id);
+    Quaternion rq = {q.v.x, q.v.y, q.v.z, q.s};
+    Vector3 axis = {0};
+    float angle = 0;
+    QuaternionToAxisAngle(rq, &axis, &angle); // angle comes back in radians
+    DrawModelEx(array_of_entities[i]->model,
+                to_vec3(b3Body_GetPosition(array_of_entities[i]->body_id)),
+                axis, angle * RAD2DEG, array_of_entities[i]->scale, WHITE);
+  }
 }
