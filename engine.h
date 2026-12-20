@@ -5,6 +5,7 @@
 #include "camera.h"
 #include "include/raylib.h"
 #include "include/rcamera.h"
+#include "include/rlgl.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,30 @@
 
 #define BACKGROUND_COLOR RAYWHITE
 #define GROUND_COLOR DARKGRAY
+
+#define GROUND_TILE_SIZE                                                       \
+  4.0f /* world units covered by one copy of ground.png */
+
+static inline void draw_ground(Texture2D tex, Vector3 c, Vector2 size) {
+  float hx = size.x / 2, hz = size.y / 2;
+  float u = size.x / GROUND_TILE_SIZE, v = size.y / GROUND_TILE_SIZE;
+
+  rlSetTexture(tex.id);
+  rlBegin(RL_QUADS);
+  rlColor4ub(255, 255, 255, 255);
+  rlNormal3f(0.0f, 1.0f, 0.0f);
+  rlTexCoord2f(0, 0);
+  rlVertex3f(c.x - hx, c.y, c.z - hz);
+  rlTexCoord2f(0, v);
+  rlVertex3f(c.x - hx, c.y, c.z + hz);
+  rlTexCoord2f(u, v);
+  rlVertex3f(c.x + hx, c.y, c.z + hz);
+  rlTexCoord2f(u, 0);
+  rlVertex3f(c.x + hx, c.y, c.z - hz);
+  rlEnd();
+  rlSetTexture(0);
+}
+
 static inline Vector3 to_vec3(b3Vec3 v) { return (Vector3){v.x, v.y, v.z}; }
 
 static inline b3Vec3 to_b3vec3(Vector3 v) { return (b3Vec3){v.x, v.y, v.z}; }
@@ -41,6 +66,7 @@ typedef struct World {
   unsigned char fps; // Max 255 FPS...
   unsigned resolution
       : 24; // Left 12 bits=width, Right 12 = height; max 4095x4095
+  Texture2D ground_texture;
 } World;
 
 /* Create and begin rendering a default world (3D, 10m/s downwards gravity) */
@@ -87,6 +113,12 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
                     retval->ground_definition.position.z};
 
   // DisableCursor(); // Limit cursor to relative movement inside the window
+  retval->ground_texture = LoadTexture("ground.png");
+  GenTextureMipmaps(&retval->ground_texture);
+  SetTextureFilter(retval->ground_texture, TEXTURE_FILTER_TRILINEAR);
+  SetTextureFilter(retval->ground_texture, TEXTURE_FILTER_ANISOTROPIC_16X);
+  SetTextureWrap(retval->ground_texture, TEXTURE_WRAP_REPEAT);
+
   BeginDrawing();
 
   BeginMode3D(retval->camera);
@@ -99,6 +131,7 @@ void delete_world(World *this) {
     EndMode3D();
     EndDrawing();
     b3DestroyWorld(this->world_id);
+    UnloadTexture(this->ground_texture);
     free(this);
     CloseWindow();
   }
@@ -111,12 +144,18 @@ void step_world(World *this) {
     // UpdateCamera(&this->camera, CAMERA_FREE);
     ClearBackground(this->background_color);
     b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
-    DrawPlane(VEC3GROUND,
+    draw_ground(this->ground_texture, VEC3GROUND,
+                (Vector2){this->ground_box.base.aabb.upperBound.x -
+                              this->ground_box.base.aabb.lowerBound.x,
+                          this->ground_box.base.aabb.upperBound.z -
+                              this->ground_box.base.aabb.lowerBound.z});
+    /*DrawPlane(VEC3GROUND,
               (Vector2){(this->ground_box.base.aabb.upperBound.x -
                          this->ground_box.base.aabb.lowerBound.x),
                         (this->ground_box.base.aabb.upperBound.z -
                          this->ground_box.base.aabb.lowerBound.z)},
               GROUND_COLOR); // Draw ground
+  */
   }
 }
 
