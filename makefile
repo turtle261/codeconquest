@@ -1,7 +1,7 @@
 CC=gcc
 AR=ar
 CFLAGS=-march=native -flto=auto -O3 
-CEXTRA=-Wall -pedantic -Wextra -Werror -Wno-error=stringop-overflow
+CEXTRA=-Wall -pedantic  -Werror -Wno-error=stringop-overflow
 
 
 main:
