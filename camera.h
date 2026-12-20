@@ -17,7 +17,7 @@ retval->camera = camera;
 #define RTS_ZOOM_STEP 2.0f   /* units per wheel notch */
 #define RTS_MIN_DIST 5.0f
 #define RTS_MAX_DIST 120.0f
-#define DEFAULT_CAMERA_FOV 55.0f;
+#define DEFAULT_CAMERA_FOV 55.0f
 
 static inline void camera_init(Camera3D *this) {
   this->position = (Vector3){0.0f, 20.0f, 15.0f}; // Camera position

@@ -93,30 +93,17 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
   retval->ground_definition.position = (b3Vec3){0.0f, -10.0f, 0.0f};
   retval->ground_id =
       b3CreateBody(retval->world_id, &retval->ground_definition);
-  retval->ground_box = b3MakeBoxHull(90000.0f, 10.0f, 90000.0f);
+  retval->ground_box = b3MakeBoxHull(9000.0f, 10.0f, 9000.0f);
   retval->ground_shape_definition = b3DefaultShapeDef();
   b3CreateHullShape(retval->ground_id, &retval->ground_shape_definition,
                     &retval->ground_box.base);
 
-  /*
-  Camera camera = {0};
-  camera.position = (Vector3){0.0f, 2.0f, 4.0f}; // Camera position
-  camera.target = (Vector3){0.0f, 2.0f, 0.0f};   // Camera looking at point
-  camera.up =
-      (Vector3){0.0f, 1.0f, 0.0f}; // Camera up vector (rotation towards target)
-  camera.fovy = CAMERA_FOV;
-  retval->camera = camera;
-  */
   camera_init(&retval->camera);
 
   retval->background_color = BACKGROUND_COLOR;
+  SetConfigFlags(FLAG_VSYNC_HINT | FLAG_MSAA_4X_HINT);
   InitWindow(resolution_width, resolution_height, title);
   SetTargetFPS(retval->fps);
-  Vector3 ground = {retval->ground_definition.position.x,
-                    retval->ground_box.base.aabb.upperBound.y +
-                        retval->ground_definition.position.y,
-                    retval->ground_definition.position.z};
-
   // DisableCursor(); // Limit cursor to relative movement inside the window
   retval->ground_texture = LoadTexture("ground.png");
   GenTextureMipmaps(&retval->ground_texture);
@@ -124,44 +111,29 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
   SetTextureFilter(retval->ground_texture, TEXTURE_FILTER_ANISOTROPIC_16X);
   SetTextureWrap(retval->ground_texture, TEXTURE_WRAP_REPEAT);
 
-  BeginDrawing();
-
-  BeginMode3D(retval->camera);
-  DrawPlane(ground, (Vector2){32.0f, 32.0f}, GROUND_COLOR); // Draw ground
-  ClearBackground(retval->background_color);
   return retval;
 }
 void delete_world(World *this) {
   if (this) {
-    EndMode3D();
-    EndDrawing();
     b3DestroyWorld(this->world_id);
     UnloadTexture(this->ground_texture);
     free(this);
     CloseWindow();
   }
 }
+/* DO NOT GIVE NULL */
 void step_world(World *this) {
-  if (this) {
-    camera_update(&this->camera);
-    BeginDrawing();
-    BeginMode3D(this->camera);
-    // UpdateCamera(&this->camera, CAMERA_FREE);
-    ClearBackground(this->background_color);
-    b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
-    draw_ground(this->ground_texture, VEC3GROUND,
-                (Vector2){this->ground_box.base.aabb.upperBound.x -
-                              this->ground_box.base.aabb.lowerBound.x,
-                          this->ground_box.base.aabb.upperBound.z -
-                              this->ground_box.base.aabb.lowerBound.z});
-    /*DrawPlane(VEC3GROUND,
-              (Vector2){(this->ground_box.base.aabb.upperBound.x -
-                         this->ground_box.base.aabb.lowerBound.x),
-                        (this->ground_box.base.aabb.upperBound.z -
-                         this->ground_box.base.aabb.lowerBound.z)},
-              GROUND_COLOR); // Draw ground
-  */
-  }
+  camera_update(&this->camera);
+  BeginDrawing();
+  BeginMode3D(this->camera);
+  // UpdateCamera(&this->camera, CAMERA_FREE);
+  ClearBackground(this->background_color);
+  draw_ground(this->ground_texture, VEC3GROUND,
+              (Vector2){this->ground_box.base.aabb.upperBound.x -
+                            this->ground_box.base.aabb.lowerBound.x,
+                        this->ground_box.base.aabb.upperBound.z -
+                            this->ground_box.base.aabb.lowerBound.z});
+  b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
 }
 
 void end_world_step(void) {
