@@ -30,6 +30,7 @@
   4.0f /* world units covered by one copy of ground.png */
 
 #define MAX_UNIQUE_MODEL_SOURCES 64
+#define MAP_SQUARE_SIZE 2048.0f
 
 static inline void draw_ground(Texture2D tex, Vector3 c, Vector2 size) {
   float hx = size.x / 2, hz = size.y / 2;
@@ -93,7 +94,7 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
   retval->ground_definition.position = (b3Vec3){0.0f, -10.0f, 0.0f};
   retval->ground_id =
       b3CreateBody(retval->world_id, &retval->ground_definition);
-  retval->ground_box = b3MakeBoxHull(9000.0f, 10.0f, 9000.0f);
+  retval->ground_box = b3MakeBoxHull(MAP_SQUARE_SIZE, 10.0f, MAP_SQUARE_SIZE);
   retval->ground_shape_definition = b3DefaultShapeDef();
   b3CreateHullShape(retval->ground_id, &retval->ground_shape_definition,
                     &retval->ground_box.base);
