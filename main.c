@@ -14,6 +14,7 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 */
 
+#define RAYGUI_IMPLEMENTATION
 #include "common.h"
 #include "engine.h"
 #include "include/raylib.h"
@@ -26,8 +27,8 @@ int main(void) {
       {"boulder1.glb", 2.0f, KIND_ROCK},
       {"boulder2.glb", 2.0f, KIND_ROCK},
       {"boulder3.glb", 2.0f, KIND_ROCK},
-      {"boulder4.glb", 2.0f, KIND_ROCK},
-      {"bigboulder.glb", 3.0f, KIND_ROCK}};
+      {"boulder4.glb", 2.0f, KIND_METAL},
+      {"bigboulder.glb", 3.0f, KIND_SILICON}};
   World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 5);
 
   for (unsigned i = 0; i < 8; i++) {

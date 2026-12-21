@@ -22,6 +22,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "box3d/include/box3d/types.h"
 #include "camera.h"
 #include "common.h"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-result"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#include "include/raygui.h"
+#pragma GCC diagnostic pop
+
 #include "include/raylib.h"
 #include "include/raymath.h"
 #include "include/rcamera.h"
@@ -61,7 +67,7 @@ static inline void draw_ground(Texture2D tex, Vector3 c, Vector2 size) {
   rlEnd();
   rlSetTexture(0);
 }
-uint64_t extra_rand(void) {
+static inline uint64_t extra_rand(void) {
   uint64_t value = 0;
   for (unsigned short i = 0; i < 5; ++i) {
     uint64_t temp = value >> (64 - 15);
@@ -140,7 +146,7 @@ typedef struct World {
   Entity *selected;
 } World;
 
-void init_entity_specialties(Entity *e) {
+static inline void init_entity_specialties(Entity *e) {
   switch ((EntityKind)e->def->kind) {
   case KIND_ROCK:
     e->as.resource_mineral.stone = extra_rand() % 65535;
@@ -185,9 +191,11 @@ static inline b3HullData *hull_from_mesh(Mesh mesh, Vector3 scale) {
 }
 
 /* Create and begin rendering a default world (3D, 10m/s downwards gravity) */
-World *create_world(unsigned char fps, unsigned short resolution_width,
-                    unsigned short resolution_height, char *title,
-                    const AssetDef *defs, uint8_t num_asset_defs) {
+static inline World *create_world(unsigned char fps,
+                                  unsigned short resolution_width,
+                                  unsigned short resolution_height, char *title,
+                                  const AssetDef *defs,
+                                  uint8_t num_asset_defs) {
   if (resolution_width > 4095 || resolution_height > 4095) {
     return NULL;
   }
@@ -241,7 +249,7 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
   }
   return retval;
 }
-void delete_world(World *this) {
+static inline void delete_world(World *this) {
   if (this) {
     /* Unload assets first */
     for (uint8_t i = 0; i < this->defined_entity_count; ++i) {
@@ -262,7 +270,8 @@ void delete_world(World *this) {
 
 /* Create an entity, register it's physics, to be passed to draw_entities
  * for rendering */
-void create_entity(World *world, uint8_t entity_id, b3Vec3 position) {
+static inline void create_entity(World *world, uint8_t entity_id,
+                                 b3Vec3 position) {
   Entity *retval = calloc(1, sizeof(Entity));
   retval->def = &world->entity_definitions[entity_id];
   init_entity_specialties(retval);
@@ -420,31 +429,68 @@ typedef struct hud {
   World *world;
 } hud;
 
-void selection_hud(World *world) {
-  static EntityKind selected = 0;
-  static Entity *prev = 0;
-  if (!prev && world->selected) {
-    selected = world->selected->def->kind;
-    prev = world->selected;
-  } else if (world->selected && prev != world->selected) {
-    selected = world->selected->def->kind;
-  } else if (!world->selected) {
-    selected = 0;
+static inline void resource_select(const char *title, uint16_t stone,
+                                   uint16_t metal, uint16_t silicon,
+                                   const unsigned short width,
+                                   const unsigned short height) {
+  Rectangle groupbox =
+      (Rectangle){GetScreenWidth() - RESOURCE_HUD_W - RESOURCE_HUD_MARGIN,
+                  GetScreenHeight() - RESOURCE_HUD_H - RESOURCE_HUD_MARGIN,
+                  RESOURCE_HUD_W, RESOURCE_HUD_H};
+  float x = groupbox.x + 8, w = groupbox.width - 16;
+  groupbox.y += 12;
+  groupbox.height -= 24;
+  groupbox.width -= 16;
+  groupbox.x += 8;
+  DrawRectangleRec(groupbox,
+                   Fade(RAYWHITE, 0.95f)); /* optional, for readability */
+  groupbox.y -= 12;
+  groupbox.height += 24;
+  groupbox.width += 16;
+  groupbox.x -= 8;
+  GuiGroupBox(groupbox, title);
+  GuiTextBox((Rectangle){x, groupbox.y + 12, w, 24},
+             (char *)TextFormat("Stone: %u", stone), 256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 36, w, 24},
+             (char *)TextFormat("Metal: %u", metal), 256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 60, w, 24},
+             (char *)TextFormat("Silicon: %u", silicon), 256, 0);
+}
+
+static inline void selection_hud(World *world) {
+  if (!world->selected) {
+    return;
   }
-  if (selected) {
-    if (selected == KIND_ROCK) {
-      if (world->selected->as.resource_mineral.stone > 32768) {
+  const unsigned short width = world->resolution >> 12;
+  const unsigned short height = (world->resolution << 12) >> 12;
+  const Entity *selected = world->selected;
 
-        DrawRectangleLines(20, 20, 200, 200, GREEN);
-      } else {
+  /* If the selected element is not 0 (NULL/Prop) */
+  switch ((EntityKind)selected->def->kind) {
+  case KIND_ROCK:
+    resource_select("Rock", world->selected->as.resource_mineral.stone,
+                    world->selected->as.resource_mineral.metal,
+                    world->selected->as.resource_mineral.silicon, width,
+                    height);
+    break;
+  case KIND_METAL:
+    resource_select("Metal Ore", world->selected->as.resource_mineral.stone,
+                    world->selected->as.resource_mineral.metal,
+                    world->selected->as.resource_mineral.silicon, width,
+                    height);
+    break;
+  case KIND_SILICON:
+    resource_select(
+        "Silicon Deposit", world->selected->as.resource_mineral.stone,
+        world->selected->as.resource_mineral.metal,
+        world->selected->as.resource_mineral.silicon, width, height);
+    break;
+  case KIND_BUILDING:
+    break;
+  case KIND_OIL:
+    break;
 
-        DrawRectangleLines(20, 20, 200, 200, BLUE);
-      }
-    } else {
-
-      DrawRectangleLines(20, 20, 200, 200, RED);
-    }
-  } else {
-    DrawRectangleLines(20, 20, 200, 200, WHITE);
+  default:
+    break;
   }
 }
