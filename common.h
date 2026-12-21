@@ -28,6 +28,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 /* Maximum size: (2^8)=255 */
 #define MAX_UNIQUE_MODEL_SOURCES 64
 #define MAP_SQUARE_SIZE 2048.0f
+#define RANDOM_SEED 26
 
 /* General helper functions */
 static inline Vector3 to_vec3(b3Vec3 v) { return (Vector3){v.x, v.y, v.z}; }

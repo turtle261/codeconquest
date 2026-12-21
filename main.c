@@ -22,11 +22,12 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 void wrap() { DrawRectangleLines(20, 20, 200, 200, WHITE); }
 
 int main(void) {
-  AssetDef BASEDEFS[MAX_UNIQUE_MODEL_SOURCES] = {{"boulder1.glb", 2.0f},
-                                                 {"boulder2.glb", 2.0f},
-                                                 {"boulder3.glb", 2.0f},
-                                                 {"boulder4.glb", 2.0f},
-                                                 {"bigboulder.glb", 3.0f}};
+  AssetDef BASEDEFS[MAX_UNIQUE_MODEL_SOURCES] = {
+      {"boulder1.glb", 2.0f, KIND_ROCK},
+      {"boulder2.glb", 2.0f, KIND_ROCK},
+      {"boulder3.glb", 2.0f, KIND_ROCK},
+      {"boulder4.glb", 2.0f, KIND_ROCK},
+      {"bigboulder.glb", 3.0f, KIND_ROCK}};
   World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 5);
 
   for (unsigned i = 0; i < 8; i++) {
@@ -47,8 +48,11 @@ int main(void) {
 
   while (want_window_open()) {
     step_world(world);
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+      pick_entity(world); // Enable picker
+    }
     draw_entities(world);
-    end_world_step(wrap);
+    end_world_step(world, selection_hud);
   }
   delete_world(world);
 }

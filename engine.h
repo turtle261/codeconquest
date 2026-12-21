@@ -28,6 +28,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "include/rlgl.h"
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -60,20 +61,64 @@ static inline void draw_ground(Texture2D tex, Vector3 c, Vector2 size) {
   rlEnd();
   rlSetTexture(0);
 }
+uint64_t extra_rand(void) {
+  uint64_t value = 0;
+  for (unsigned short i = 0; i < 5; ++i) {
+    uint64_t temp = value >> (64 - 15);
+    value <<= 15;
+    value += temp;
+    value += (uint64_t)rand() &
+             0x7FFF; // And it with 15 1s so it works also on Linux.
+  }
+  return value;
+}
 
 static inline char want_window_open(void) { return !WindowShouldClose(); }
 
+typedef enum EntityKind {
+  KIND_PROP = 0,
+  KIND_ROCK,
+  KIND_METAL,
+  KIND_SILICON,
+  KIND_OIL,
+  KIND_BUILDING // Constructable structures like walls
+} EntityKind;
+
 typedef struct Entity Entity;
+
 typedef struct AssetDef {
   const char *model_source;
   float scale;
+  uint8_t kind;
 } AssetDef;
 
 typedef struct EntityDef {
   float scale;
   Model model;
   b3HullData *hull;
+  uint8_t kind;
 } EntityDef;
+
+typedef struct Entity {
+  const EntityDef *def;
+  b3BodyId body_id;
+  b3ShapeId shape_id;
+  union {
+    struct {
+      uint16_t stone, metal, silicon;
+    } resource_mineral;
+    struct {
+      uint32_t oil;
+    } resource_oil;
+    struct {
+      float timer;
+      uint8_t state : 6;
+      uint8_t owner : 2; // 0 is player, 1..3 are other
+      uint16_t health;
+    } building;
+  } as;
+  uint8_t dead : 1;
+} Entity;
 
 typedef struct World {
   /* Physics Componenents*/
@@ -91,7 +136,37 @@ typedef struct World {
   uint8_t defined_entity_count;
   uint32_t num_entities : 20; // Max entities is (2^20)-1
   Entity **array_of_entities;
+  uint64_t seed;
+  Entity *selected;
 } World;
+
+void init_entity_specialties(Entity *e) {
+  switch ((EntityKind)e->def->kind) {
+  case KIND_ROCK:
+    e->as.resource_mineral.stone = extra_rand() % 65535;
+    e->as.resource_mineral.metal = extra_rand() % 16384;
+    e->as.resource_mineral.silicon = extra_rand() % 16384;
+    break;
+  case KIND_METAL:
+    e->as.resource_mineral.stone = extra_rand() % 32768;
+    e->as.resource_mineral.metal = extra_rand() % 65535;
+    e->as.resource_mineral.silicon = extra_rand() % 16384;
+    break;
+  case KIND_SILICON:
+    e->as.resource_mineral.stone = extra_rand() % 32768;
+    e->as.resource_mineral.metal = extra_rand() % 16384;
+    e->as.resource_mineral.silicon = extra_rand() % 65535;
+    break;
+  case KIND_OIL:
+    e->as.resource_oil.oil = extra_rand() % 524288;
+    break;
+  case KIND_BUILDING:
+    e->as.building.health = 65535;
+    break;
+  default:
+    break;
+  }
+}
 
 /* Once a model is loaded by Raylib, we need to convert it's shape into a
  * physical hull for the physics engine. This does that. */
@@ -151,11 +226,15 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
   SetTextureWrap(retval->ground_texture, TEXTURE_WRAP_REPEAT);
   retval->defined_entity_count = num_asset_defs;
   retval->num_entities = 0;
+  srand(RANDOM_SEED);
+  retval->seed = extra_rand();
+  srand(retval->seed);
 
   /* Initialize Assets: load them into memory */
   for (uint8_t i = 0; i < num_asset_defs; ++i) {
     retval->entity_definitions[i].model = LoadModel(defs[i].model_source);
     retval->entity_definitions[i].scale = defs[i].scale;
+    retval->entity_definitions[i].kind = defs[i].kind;
     retval->entity_definitions[i].hull =
         hull_from_mesh(retval->entity_definitions[i].model.meshes[0],
                        (Vector3){defs[i].scale, defs[i].scale, defs[i].scale});
@@ -170,46 +249,23 @@ void delete_world(World *this) {
       UnloadModel(this->entity_definitions[i].model);
     }
     free(this->entity_definitions);
+    for (uint32_t i = 0; i < this->num_entities; ++i) {
+      free(this->array_of_entities[i]);
+    }
+    free(this->array_of_entities);
     b3DestroyWorld(this->world_id);
     UnloadTexture(this->ground_texture);
     free(this);
     CloseWindow();
   }
 }
-/* DO NOT GIVE NULL */
-void step_world(World *this) {
-  camera_update(&this->camera);
-  BeginDrawing();
-  BeginMode3D(this->camera);
-  ClearBackground(this->background_color);
-
-  draw_ground(this->ground_texture, VEC3GROUND,
-              (Vector2){this->ground_box.base.aabb.upperBound.x -
-                            this->ground_box.base.aabb.lowerBound.x,
-                        this->ground_box.base.aabb.upperBound.z -
-                            this->ground_box.base.aabb.lowerBound.z});
-  b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
-}
-
-/* Runs a void function after 3d and before ending drawing. Can be NULL. */
-void end_world_step(void (*draw_HUD)(void)) {
-  EndMode3D();
-  if (draw_HUD) {
-    draw_HUD();
-  }
-  EndDrawing();
-}
-typedef struct Entity {
-  const EntityDef *def;
-  b3BodyId body_id;
-  b3ShapeId shape_id;
-} Entity;
 
 /* Create an entity, register it's physics, to be passed to draw_entities
  * for rendering */
 void create_entity(World *world, uint8_t entity_id, b3Vec3 position) {
   Entity *retval = calloc(1, sizeof(Entity));
   retval->def = &world->entity_definitions[entity_id];
+  init_entity_specialties(retval);
   b3BodyDef bodyDef = b3DefaultBodyDef();
   bodyDef.type = b3_dynamicBody;
   bodyDef.position = position;
@@ -217,6 +273,8 @@ void create_entity(World *world, uint8_t entity_id, b3Vec3 position) {
   shapeDef.density = 1.0f;
   shapeDef.baseMaterial.friction = 0.3f;
   retval->body_id = b3CreateBody(world->world_id, &bodyDef);
+  /* Store the Entity pointer to be tied with the physical body id */
+  b3Body_SetUserData(retval->body_id, retval);
   retval->shape_id =
       b3CreateHullShape(retval->body_id, &shapeDef, retval->def->hull);
 
@@ -244,25 +302,107 @@ static inline void draw_entities(World *world) {
   }
 }
 
+static inline void update_entities(World *world) {
+  for (uint32_t i = 0; i < world->num_entities; ++i) {
+    /* Switch to handle each entity type */
+    Entity *e = world->array_of_entities[i];
+    switch ((EntityKind)e->def->kind) {
+    case KIND_ROCK:
+      if (e->as.resource_mineral.stone == 0 &&
+          e->as.resource_mineral.metal == 0 &&
+          e->as.resource_mineral.silicon == 0) {
+        e->dead = 1;
+      }
+
+      break;
+    case KIND_METAL:
+      if (e->as.resource_mineral.stone == 0 &&
+          e->as.resource_mineral.metal == 0 &&
+          e->as.resource_mineral.silicon == 0) {
+        e->dead = 1;
+      }
+      break;
+    case KIND_SILICON:
+      if (e->as.resource_mineral.stone == 0 &&
+          e->as.resource_mineral.metal == 0 &&
+          e->as.resource_mineral.silicon == 0) {
+        e->dead = 1;
+      }
+      break;
+    case KIND_OIL:
+      if (e->as.resource_oil.oil == 0) {
+        e->dead = 1;
+      }
+      break;
+    case KIND_BUILDING:
+      if (e->as.building.health == 0) {
+        e->dead = 1;
+      }
+      break;
+    default:
+      break;
+    }
+  }
+
+  /* Destroy dead entities. Mutates array indices */
+  for (uint32_t i = 0; i < world->num_entities;) {
+    Entity *e = world->array_of_entities[i];
+    if (e->dead) {
+      b3DestroyBody(e->body_id);
+      if (e == world->selected) {
+        world->selected = NULL;
+      }
+      free(e);
+      world->array_of_entities[i] =
+          world->array_of_entities[--world->num_entities];
+    } else
+      ++i;
+  }
+}
+
+/* DO NOT GIVE NULL */
+static inline void step_world(World *this) {
+  camera_update(&this->camera);
+  BeginDrawing();
+  BeginMode3D(this->camera);
+  ClearBackground(this->background_color);
+
+  draw_ground(this->ground_texture, VEC3GROUND,
+              (Vector2){this->ground_box.base.aabb.upperBound.x -
+                            this->ground_box.base.aabb.lowerBound.x,
+                        this->ground_box.base.aabb.upperBound.z -
+                            this->ground_box.base.aabb.lowerBound.z});
+  b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
+  update_entities(this);
+}
+
+/* Runs a void function after 3d and before ending drawing. Can be NULL. */
+static inline void end_world_step(World *world,
+                                  void (*draw_HUD)(World *world)) {
+  EndMode3D();
+  if (draw_HUD) {
+    draw_HUD(world);
+  }
+  EndDrawing();
+}
+
+static inline void pick_entity(World *world) {
+  Ray ray = GetScreenToWorldRay(GetMousePosition(), world->camera); /* raylib */
+  b3RayResult r = b3World_CastRayClosest(
+      world->world_id, to_b3vec3(ray.position),
+      to_b3vec3(Vector3Scale(ray.direction, 1000.0f)), /* ray length */
+      b3DefaultQueryFilter());
+  if (!r.hit) {
+    world->selected = NULL;
+  } else {
+    b3BodyId body = b3Shape_GetBody(r.shapeId);
+    world->selected = (Entity *)b3Body_GetUserData(body);
+  }
+}
+
 /* Specialized Entity types */
 
 /* Resource Entities like Rocks and Oil Deposits, which contain resources */
-struct resource_entity {
-  Entity *base;
-  uint16_t oil_amount;
-  uint16_t stone_amount : 15;
-  uint16_t silicon_amount : 15;
-  uint16_t metal_amount : 15;
-  uint8_t type : 3; // 1,2,3,4,5=ROCK, 6,7,8=OIL
-};
-
-/* Game entities include Buildings, NPCs, etc */
-struct game_entity {
-  Entity *base;
-  uint16_t health; // Health = 65536.0f / health
-  uint8_t is_enabled : 1;
-  uint16_t type : 15;
-};
 
 struct player_resources {
   uint32_t resource_metal;
@@ -272,6 +412,39 @@ struct player_resources {
 };
 typedef struct Player {
   struct player_resources resources;
-  char still_has_mainframe;   // if not, they lose.
-  Entity **array_of_entities; // Entities with which the player controls
+  uint8_t dead : 1;
 } Player;
+
+typedef struct hud {
+  Player player;
+  World *world;
+} hud;
+
+void selection_hud(World *world) {
+  static EntityKind selected = 0;
+  static Entity *prev = 0;
+  if (!prev && world->selected) {
+    selected = world->selected->def->kind;
+    prev = world->selected;
+  } else if (world->selected && prev != world->selected) {
+    selected = world->selected->def->kind;
+  } else if (!world->selected) {
+    selected = 0;
+  }
+  if (selected) {
+    if (selected == KIND_ROCK) {
+      if (world->selected->as.resource_mineral.stone > 32768) {
+
+        DrawRectangleLines(20, 20, 200, 200, GREEN);
+      } else {
+
+        DrawRectangleLines(20, 20, 200, 200, BLUE);
+      }
+    } else {
+
+      DrawRectangleLines(20, 20, 200, 200, RED);
+    }
+  } else {
+    DrawRectangleLines(20, 20, 200, 200, WHITE);
+  }
+}
