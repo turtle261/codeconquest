@@ -28,7 +28,6 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "include/rlgl.h"
 #include <math.h>
 #include <stdint.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -64,6 +63,7 @@ static inline void draw_ground(Texture2D tex, Vector3 c, Vector2 size) {
 
 static inline char want_window_open(void) { return !WindowShouldClose(); }
 
+typedef struct Entity Entity;
 typedef struct AssetDef {
   const char *model_source;
   float scale;
@@ -89,6 +89,8 @@ typedef struct World {
   Texture2D ground_texture;
   EntityDef *entity_definitions;
   uint8_t defined_entity_count;
+  uint32_t num_entities : 20; // Max entities is (2^20)-1
+  Entity **array_of_entities;
 } World;
 
 /* Once a model is loaded by Raylib, we need to convert it's shape into a
@@ -117,6 +119,7 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
   World *retval = calloc(1, sizeof(World));
   retval->entity_definitions =
       calloc(MAX_UNIQUE_MODEL_SOURCES, sizeof(EntityDef));
+  retval->array_of_entities = calloc(1048576, sizeof(Entity **));
   /* Return NULL if resolution inputs are invalid */
 
   retval->resolution = resolution_width;
@@ -147,6 +150,7 @@ World *create_world(unsigned char fps, unsigned short resolution_width,
   SetTextureFilter(retval->ground_texture, TEXTURE_FILTER_ANISOTROPIC_16X);
   SetTextureWrap(retval->ground_texture, TEXTURE_WRAP_REPEAT);
   retval->defined_entity_count = num_asset_defs;
+  retval->num_entities = 0;
 
   /* Initialize Assets: load them into memory */
   for (uint8_t i = 0; i < num_asset_defs; ++i) {
@@ -203,7 +207,7 @@ typedef struct Entity {
 
 /* Create an entity, register it's physics, to be passed to draw_entities
  * for rendering */
-Entity *create_entity(World *world, uint8_t entity_id, b3Vec3 position) {
+void create_entity(World *world, uint8_t entity_id, b3Vec3 position) {
   Entity *retval = calloc(1, sizeof(Entity));
   retval->def = &world->entity_definitions[entity_id];
   b3BodyDef bodyDef = b3DefaultBodyDef();
@@ -216,25 +220,27 @@ Entity *create_entity(World *world, uint8_t entity_id, b3Vec3 position) {
   retval->shape_id =
       b3CreateHullShape(retval->body_id, &shapeDef, retval->def->hull);
 
-  return retval;
+  world->array_of_entities[world->num_entities++] = retval;
 }
 
 /* Because once the entities are created, they are registered in the physical
  * world, they only need to be drawn. */
-static inline void draw_entities(Entity **array_of_entities, uint64_t len) {
-  for (uint64_t i = 0; i < len; ++i) {
-    b3Quat q = b3Body_GetRotation(array_of_entities[i]->body_id);
+static inline void draw_entities(World *world) {
+  uint32_t len = world->num_entities;
+  for (uint32_t i = 0; i < len; ++i) {
+    b3Quat q = b3Body_GetRotation(world->array_of_entities[i]->body_id);
     Vector3 axis = {0};
     float angle = 0;
     QuaternionToAxisAngle((Quaternion){q.v.x, q.v.y, q.v.z, q.s}, &axis,
                           &angle); // angle comes back in radians
-    DrawModelEx(array_of_entities[i]->def->model,
-                to_vec3(b3Body_GetPosition(array_of_entities[i]->body_id)),
-                axis, angle * RAD2DEG,
-                (Vector3){array_of_entities[i]->def->scale,
-                          array_of_entities[i]->def->scale,
-                          array_of_entities[i]->def->scale},
-                WHITE);
+    DrawModelEx(
+        world->array_of_entities[i]->def->model,
+        to_vec3(b3Body_GetPosition(world->array_of_entities[i]->body_id)), axis,
+        angle * RAD2DEG,
+        (Vector3){world->array_of_entities[i]->def->scale,
+                  world->array_of_entities[i]->def->scale,
+                  world->array_of_entities[i]->def->scale},
+        WHITE);
   }
 }
 
@@ -250,7 +256,7 @@ struct resource_entity {
   uint8_t type : 3; // 1,2,3,4,5=ROCK, 6,7,8=OIL
 };
 
-/* Game entities include Buildings, etc */
+/* Game entities include Buildings, NPCs, etc */
 struct game_entity {
   Entity *base;
   uint16_t health; // Health = 65536.0f / health

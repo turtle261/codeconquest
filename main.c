@@ -29,26 +29,25 @@ int main(void) {
                                                  {"bigboulder.glb", 3.0f}};
   World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 5);
 
-  Entity *list[40];
   for (unsigned i = 0; i < 8; i++) {
-    list[i] = create_entity(world, 0, (b3Vec3){0.0f + (i * 4), 2.0f, 0.0f});
+    create_entity(world, 0, (b3Vec3){0.0f + (i * 4), 2.0f, 0.0f});
   }
   for (unsigned i = 8; i < 16; i++) {
-    list[i] = create_entity(world, 1, (b3Vec3){0.0f + (i * 8), 2.0f, 8.0f});
+    create_entity(world, 1, (b3Vec3){0.0f + (i * 8), 2.0f, 8.0f});
   }
   for (unsigned i = 16; i < 24; i++) {
-    list[i] = create_entity(world, 2, (b3Vec3){0.0f + (i * 8), 16.0f, 16.0f});
+    create_entity(world, 2, (b3Vec3){0.0f + (i * 8), 16.0f, 16.0f});
   }
   for (unsigned i = 24; i < 32; i++) {
-    list[i] = create_entity(world, 3, (b3Vec3){0.0f + (i * 8), 16.0f, 4.0f});
+    create_entity(world, 3, (b3Vec3){0.0f + (i * 8), 16.0f, 4.0f});
   }
   for (unsigned i = 32; i < 40; i++) {
-    list[i] = create_entity(world, 4, (b3Vec3){0.0f + (i * 8), 16.0f, 2.0f});
+    create_entity(world, 4, (b3Vec3){0.0f + (i * 8), 16.0f, 2.0f});
   }
 
   while (want_window_open()) {
     step_world(world);
-    draw_entities(list, 40);
+    draw_entities(world);
     end_world_step(wrap);
   }
   delete_world(world);
