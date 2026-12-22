@@ -26,12 +26,15 @@ void wrap() { DrawRectangleLines(20, 20, 200, 200, WHITE); }
 
 int main(void) {
   AssetDef BASEDEFS[MAX_UNIQUE_MODEL_SOURCES] = {
-      {"boulder1.glb", 2.0f, KIND_ROCK},
-      {"boulder2.glb", 2.0f, KIND_ROCK},
-      {"boulder3.glb", 2.0f, KIND_COMPUTER},
-      {"boulder4.glb", 2.0f, KIND_METAL},
-      {"bigboulder.glb", 3.0f, KIND_SILICON}};
-  World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 5);
+      {"assets/boulder1.glb", 2.0f, KIND_ROCK},
+      {"assets/boulder2.glb", 2.0f, KIND_ROCK},
+      {"assets/boulder3.glb", 2.0f, KIND_ROCK},
+      {"assets/boulder4.glb", 2.0f, KIND_METAL},
+      {"assets/bigboulder.glb", 3.0f, KIND_SILICON},
+      {"assets/computer.glb", 4.0f, KIND_COMPUTER},
+      {"assets/radio.glb", 3.0f, KIND_COMPUTER},
+      {"assets/generator.glb", 3.0f, KIND_COMPUTER}};
+  World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 8);
 
   for (unsigned i = 0; i < 8; i++) {
     create_entity(world, 0, (b3Vec3){0.0f + (i * 4), 2.0f, 0.0f});
@@ -48,6 +51,9 @@ int main(void) {
   for (unsigned i = 32; i < 40; i++) {
     create_entity(world, 4, (b3Vec3){0.0f + (i * 8), 16.0f, 2.0f});
   }
+  create_entity(world, 5, (b3Vec3){-20.0f, 10.0f, 0.0f});
+  create_entity(world, 6, (b3Vec3){20.0f, 10.0f, -10.0f});
+  create_entity(world, 7, (b3Vec3){-20.0f, 10.0f, -15.0f});
 
   while (want_window_open()) {
     step_world(world);

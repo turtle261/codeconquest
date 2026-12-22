@@ -177,6 +177,12 @@ static inline void init_entity_specialties(Entity *e) {
   case KIND_COMPUTER:
     e->as.computer.vm = tvm_create(
         "/tmp/diskimage-linux-riscv-2018-09-23/root-riscv64.bin", 128);
+    /* Initialize the computer at creation so  computers made prior the games
+     * starting don't slow down the game.*/
+    for (unsigned char i = 0; i < 240; ++i) {
+      tvm_step(e->as.computer.vm);
+    }
+    break;
   default:
     break;
   }
@@ -500,7 +506,9 @@ static inline void computer_terminal(tvm *vm) {
   if (!vm)
     return;
   if (!font.texture.id) { /* first use */
-    font = LoadFontEx("DejaVuSansMono.ttf", 18, NULL, 0);
+    font = LoadFontEx("assets/PixelOperatorMono.ttf", 32, NULL, 0);
+    GenTextureMipmaps(&font.texture);
+    SetTextureFilter(font.texture, TEXTURE_FILTER_BILINEAR);
     if (!IsFontValid(font))
       font = GetFontDefault();
     SetExitKey(KEY_NULL); /* Esc goes to the guest, not "quit game" */
