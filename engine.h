@@ -259,6 +259,12 @@ static inline World *create_world(unsigned char fps,
 }
 static inline void delete_world(World *this) {
   if (this) {
+    /* First, turn off all computers -- destroy them */
+    for (uint32_t i = 0; i < this->num_entities; ++i) {
+      if (this->array_of_entities[i]->def->kind == KIND_COMPUTER) {
+        tvm_destroy(this->array_of_entities[i]->as.computer.vm);
+      }
+    }
     /* Unload assets first */
     for (uint8_t i = 0; i < this->defined_entity_count; ++i) {
       b3DestroyHull(this->entity_definitions[i].hull); // this is our copy
@@ -266,6 +272,7 @@ static inline void delete_world(World *this) {
     }
     free(this->entity_definitions);
     for (uint32_t i = 0; i < this->num_entities; ++i) {
+
       free(this->array_of_entities[i]);
     }
     free(this->array_of_entities);
