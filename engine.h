@@ -261,7 +261,7 @@ static inline void delete_world(World *this) {
   if (this) {
     /* First, turn off all computers -- destroy them */
     for (uint32_t i = 0; i < this->num_entities; ++i) {
-      if (this->array_of_entities[i]->def->kind == KIND_COMPUTER) {
+      if ((EntityKind)this->array_of_entities[i]->def->kind == KIND_COMPUTER) {
         tvm_destroy(this->array_of_entities[i]->as.computer.vm);
       }
     }
