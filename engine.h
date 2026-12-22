@@ -134,8 +134,8 @@ typedef enum RobotKind {
 } RobotKind;
 
 static const float ROBOT_TOP_SPEED[ROBOT_KIND_COUNT] = {
-    [KIND_ROVER] = 1.5f,
-    [KIND_DRONE] = 3.0f,
+    [KIND_ROVER] = 0.015f,
+    [KIND_DRONE] = 0.03f,
 };
 
 /* Give a b3Vec3 and speed multiplier based on the type of robot. Returns a
@@ -230,7 +230,7 @@ static inline void init_entity_specialties(Entity *e) {
   case KIND_ROBOT:
     e->as.robot.robot_kind = KIND_ROVER;
     e->as.robot.order.kind = ORDER_SET_VELOCITY;
-    e->as.robot.order.set_data = (b3Vec3){20.0f, 0.0f, 10.0f};
+    e->as.robot.order.set_data = (b3Vec3){100.0f, 0.0f, 10.0f};
     e->as.robot.health = 65535;
     break;
   default:
@@ -395,7 +395,8 @@ static inline void step_robot(Entity *e) {
     switch ((QueryKind)e->as.robot.query_kind) {
     case QUERY_GET_POSITION:
       b3Vec3 pos = b3Body_GetPosition(e->body_id);
-      printf("Positions: %f, %f, %f\n", pos.x, pos.y, pos.z);
+      printf("Positions: %f, %f, %f\n", pos.x, pos.y,
+             pos.z); // Replace with write to shared file
       e->as.robot.query_kind = QUERY_NONE;
       break;
     case QUERY_GET_VELOCITY:
@@ -407,11 +408,12 @@ static inline void step_robot(Entity *e) {
   if (e->as.robot.order.kind) {
     switch ((OrderKind)e->as.robot.order.kind) {
     case ORDER_SET_VELOCITY:
+      float downward = (b3Body_GetLinearVelocity(e->body_id)).y;
       b3Vec3 val = ORDER_VELOCITY(e->as.robot.order.set_data,
                                   ROBOT_TOP_SPEED[e->as.robot.robot_kind]);
       if (e->as.robot.robot_kind ==
           KIND_ROVER) { // Add any ground type vehicles here
-        val.y = -10.0f;
+        val.y = downward;
       }
       b3Body_SetLinearVelocity(e->body_id, val);
       break;
