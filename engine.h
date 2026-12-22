@@ -291,7 +291,7 @@ static inline World *create_world(unsigned char fps,
   InitWindow(resolution_width, resolution_height, title);
   SetTargetFPS(retval->fps);
   // DisableCursor(); // Limit cursor to relative movement inside the window
-  retval->ground_texture = LoadTexture("ground.png");
+  retval->ground_texture = LoadTexture("assets/ground.png");
   GenTextureMipmaps(&retval->ground_texture);
   SetTextureFilter(retval->ground_texture, TEXTURE_FILTER_TRILINEAR);
   SetTextureFilter(retval->ground_texture, TEXTURE_FILTER_ANISOTROPIC_16X);
