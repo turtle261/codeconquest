@@ -33,8 +33,9 @@ int main(void) {
       {"assets/bigboulder.glb", 3.0f, KIND_SILICON},
       {"assets/computer.glb", 4.0f, KIND_COMPUTER},
       {"assets/radio.glb", 3.0f, KIND_COMPUTER},
+      {"assets/radio.glb", 10.0f, KIND_ROBOT},
       {"assets/generator.glb", 3.0f, KIND_COMPUTER}};
-  World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 8);
+  World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 9);
 
   for (unsigned i = 0; i < 8; i++) {
     create_entity(world, 0, (b3Vec3){0.0f + (i * 4), 2.0f, 0.0f});
@@ -54,6 +55,7 @@ int main(void) {
   create_entity(world, 5, (b3Vec3){-20.0f, 10.0f, 0.0f});
   create_entity(world, 6, (b3Vec3){20.0f, 10.0f, -10.0f});
   create_entity(world, 7, (b3Vec3){-20.0f, 10.0f, -15.0f});
+  create_entity(world, 7, (b3Vec3){-20.0f, 20.0f, -15.0f});
 
   while (want_window_open()) {
     step_world(world);

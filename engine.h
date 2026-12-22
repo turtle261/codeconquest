@@ -89,7 +89,10 @@ typedef enum EntityKind {
   KIND_SILICON,
   KIND_OIL,
   KIND_BUILDING, // Constructable structures like walls
-  KIND_COMPUTER
+  KIND_COMPUTER,
+  KIND_RADIO,
+  KIND_GENERATOR,
+  KIND_ROBOT
 } EntityKind;
 
 typedef struct Entity Entity;
@@ -106,6 +109,40 @@ typedef struct EntityDef {
   b3HullData *hull;
   uint8_t kind;
 } EntityDef;
+
+/* Orders for KIND_ROBOT entities */
+typedef enum OrderKind {
+  ORDER_NONE = 0,
+  ORDER_MOVE_TO,      // Move to coordinates
+  ORDER_SET_VELOCITY, // 3D vector relative to current position. FLT_MAX means
+                      // maximum speed.
+} OrderKind;
+/* Orders for KIND_ROBOT entities */
+typedef enum QueryKind {
+  QUERY_NONE = 0,
+  QUERY_GET_VELOCITY,
+  QUERY_GET_POSITION
+} QueryKind;
+typedef struct Order {
+  uint8_t kind; // OrderKind
+  b3Vec3 set_data;
+} Order;
+typedef enum RobotKind {
+  KIND_ROVER,
+  KIND_DRONE,
+  ROBOT_KIND_COUNT,
+} RobotKind;
+
+static const float ROBOT_TOP_SPEED[ROBOT_KIND_COUNT] = {
+    [KIND_ROVER] = 1.5f,
+    [KIND_DRONE] = 3.0f,
+};
+
+/* Give a b3Vec3 and speed multiplier based on the type of robot. Returns a
+ * valid speed */
+#define ORDER_VELOCITY(v, speed)                                               \
+  b3MulSV((speed), b3Clamp((v), (b3Vec3){-100.0f, -100.0f, -100.0f},           \
+                           (b3Vec3){100.0f, 100.0f, 100.0f}))
 
 typedef struct Entity {
   const EntityDef *def;
@@ -127,6 +164,13 @@ typedef struct Entity {
     struct {
       tvm *vm;
     } computer;
+    struct {
+      uint16_t network_id;
+      uint16_t health;
+      uint8_t robot_kind : 4;
+      uint8_t query_kind : 4;
+      Order order;
+    } robot;
   } as;
   uint8_t dead : 1;
 } Entity;
@@ -182,6 +226,12 @@ static inline void init_entity_specialties(Entity *e) {
     for (unsigned char i = 0; i < 240; ++i) {
       tvm_step(e->as.computer.vm);
     }
+    break;
+  case KIND_ROBOT:
+    e->as.robot.robot_kind = KIND_ROVER;
+    e->as.robot.order.kind = ORDER_SET_VELOCITY;
+    e->as.robot.order.set_data = (b3Vec3){20.0f, 0.0f, 10.0f};
+    e->as.robot.health = 65535;
     break;
   default:
     break;
@@ -332,6 +382,48 @@ static inline void draw_entities(World *world) {
   }
 }
 
+static inline void step_robot(Entity *e) {
+  if (e->as.robot.health == 0) {
+    e->dead = 1;
+    return;
+  }
+  if (e->as.robot.query_kind == QUERY_NONE &&
+      e->as.robot.order.kind == ORDER_NONE) {
+    return;
+  }
+  if (e->as.robot.query_kind) {
+    switch ((QueryKind)e->as.robot.query_kind) {
+    case QUERY_GET_POSITION:
+      b3Vec3 pos = b3Body_GetPosition(e->body_id);
+      printf("Positions: %f, %f, %f\n", pos.x, pos.y, pos.z);
+      e->as.robot.query_kind = QUERY_NONE;
+      break;
+    case QUERY_GET_VELOCITY:
+      break;
+    default:
+      break;
+    }
+  }
+  if (e->as.robot.order.kind) {
+    switch ((OrderKind)e->as.robot.order.kind) {
+    case ORDER_SET_VELOCITY:
+      b3Vec3 val = ORDER_VELOCITY(e->as.robot.order.set_data,
+                                  ROBOT_TOP_SPEED[e->as.robot.robot_kind]);
+      if (e->as.robot.robot_kind ==
+          KIND_ROVER) { // Add any ground type vehicles here
+        val.y = -10.0f;
+      }
+      b3Body_SetLinearVelocity(e->body_id, val);
+      break;
+    case ORDER_MOVE_TO:
+      break;
+
+    default:
+      break;
+    }
+  }
+}
+
 static inline void update_entities(World *world) {
   for (uint32_t i = 0; i < world->num_entities; ++i) {
     /* Switch to handle each entity type */
@@ -371,6 +463,9 @@ static inline void update_entities(World *world) {
       break;
     case KIND_COMPUTER:
       tvm_step(e->as.computer.vm);
+      break;
+    case KIND_ROBOT:
+      step_robot(e);
       break;
     default:
       break;
@@ -682,6 +777,9 @@ static inline void selection_hud(World *world) {
     break;
   case KIND_COMPUTER:
     computer_terminal(world->selected->as.computer.vm);
+    break;
+  case KIND_ROBOT:
+    world->selected->as.robot.query_kind = QUERY_GET_POSITION;
     break;
 
   default:
