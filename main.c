@@ -14,6 +14,8 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 */
 
+#define TINYVM_IMPLEMENTATION
+#include "tinyvm.h"
 #define RAYGUI_IMPLEMENTATION
 #include "common.h"
 #include "engine.h"
@@ -26,7 +28,7 @@ int main(void) {
   AssetDef BASEDEFS[MAX_UNIQUE_MODEL_SOURCES] = {
       {"boulder1.glb", 2.0f, KIND_ROCK},
       {"boulder2.glb", 2.0f, KIND_ROCK},
-      {"boulder3.glb", 2.0f, KIND_ROCK},
+      {"boulder3.glb", 2.0f, KIND_COMPUTER},
       {"boulder4.glb", 2.0f, KIND_METAL},
       {"bigboulder.glb", 3.0f, KIND_SILICON}};
   World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 5);

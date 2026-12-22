@@ -1,11 +1,11 @@
 CC=gcc
 AR=ar
-CFLAGS=-march=native -flto=auto -O3 
-CEXTRA=-Wall -pedantic  -Werror -Wno-error=stringop-overflow
+CFLAGS=-march=native -flto=auto -O3 -std=gnu11
+CEXTRA=-Wall   -Werror -Wno-error=stringop-overflow
 
 
 main:
-	${CC}  main.c  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread -o m ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
+	${CC}  main.c  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread -o m ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -I./tinyemu-2019-12-21
 
 
 dep:

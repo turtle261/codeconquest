@@ -32,6 +32,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "include/raymath.h"
 #include "include/rcamera.h"
 #include "include/rlgl.h"
+#include "tinyvm.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -87,7 +88,8 @@ typedef enum EntityKind {
   KIND_METAL,
   KIND_SILICON,
   KIND_OIL,
-  KIND_BUILDING // Constructable structures like walls
+  KIND_BUILDING, // Constructable structures like walls
+  KIND_COMPUTER
 } EntityKind;
 
 typedef struct Entity Entity;
@@ -122,6 +124,9 @@ typedef struct Entity {
       uint8_t owner : 2; // 0 is player, 1..3 are other
       uint16_t health;
     } building;
+    struct {
+      tvm *vm;
+    } computer;
   } as;
   uint8_t dead : 1;
 } Entity;
@@ -169,6 +174,9 @@ static inline void init_entity_specialties(Entity *e) {
   case KIND_BUILDING:
     e->as.building.health = 65535;
     break;
+  case KIND_COMPUTER:
+    e->as.computer.vm = tvm_create(
+        "/tmp/diskimage-linux-riscv-2018-09-23/root-riscv64.bin", 128);
   default:
     break;
   }
@@ -348,6 +356,9 @@ static inline void update_entities(World *world) {
         e->dead = 1;
       }
       break;
+    case KIND_COMPUTER:
+      tvm_step(e->as.computer.vm);
+      break;
     default:
       break;
     }
@@ -371,7 +382,10 @@ static inline void update_entities(World *world) {
 
 /* DO NOT GIVE NULL */
 static inline void step_world(World *this) {
-  camera_update(&this->camera);
+  /* Lock Camera on computer */
+  if (!this->selected || this->selected->def->kind != KIND_COMPUTER) {
+    camera_update(&this->camera);
+  }
   BeginDrawing();
   BeginMode3D(this->camera);
   ClearBackground(this->background_color);
@@ -457,6 +471,168 @@ static inline void resource_select(const char *title, uint16_t stone,
              (char *)TextFormat("Silicon: %u", silicon), 256, 0);
 }
 
+static inline void computer_terminal(tvm *vm) {
+  /* One screen per computer, kept while it isn't selected */
+  static struct term {
+    struct term *next;
+    tvm *vm;
+    char cell[TVM_COLS * TVM_ROWS];
+    int x, y, esc, n, par[2];
+  } *list;
+  static Font font;
+  static const struct {
+    int key;
+    const char *seq;
+  } map[] = {
+      {KEY_ENTER, "\r"},    {KEY_KP_ENTER, "\r"},  {KEY_BACKSPACE, "\x7f"},
+      {KEY_TAB, "\t"},      {KEY_ESCAPE, "\x1b"},  {KEY_UP, "\x1b[A"},
+      {KEY_DOWN, "\x1b[B"}, {KEY_RIGHT, "\x1b[C"}, {KEY_LEFT, "\x1b[D"},
+      {KEY_HOME, "\x1b[H"}, {KEY_END, "\x1b[F"},   {KEY_DELETE, "\x1b[3~"}};
+  const int end = TVM_COLS * TVM_ROWS;
+
+  if (!vm)
+    return;
+  if (!font.texture.id) { /* first use */
+    font = LoadFontEx("DejaVuSansMono.ttf", 18, NULL, 0);
+    if (!IsFontValid(font))
+      font = GetFontDefault();
+    SetExitKey(KEY_NULL); /* Esc goes to the guest, not "quit game" */
+  }
+  struct term *t = list;
+  while (t && t->vm != vm)
+    t = t->next;
+  if (!t) {
+    if (!(t = calloc(1, sizeof *t)))
+      return;
+    memset(t->cell, ' ', end);
+    t->vm = vm;
+    t->next = list;
+    list = t;
+  }
+
+  /* 1. write */
+  bool sent = false;
+  bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+  bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+  for (int c; (c = GetCharPressed()) > 0; sent = true) {
+    int n;
+    const char *u = CodepointToUTF8(c, &n);
+    tvm_console_write(vm, u, n);
+  }
+  for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++)
+    if (IsKeyPressed(map[i].key) || IsKeyPressedRepeat(map[i].key)) {
+      tvm_console_write(vm, map[i].seq, strlen(map[i].seq));
+      sent = true;
+    }
+  if (ctrl && !shift)
+    for (int k = KEY_A; k <= KEY_Z; k++)
+      if (IsKeyPressed(k) || IsKeyPressedRepeat(k)) {
+        char b = (char)(k - KEY_A + 1); /* Ctrl+C = 3, ... */
+        tvm_console_write(vm, &b, 1);
+        sent = true;
+      }
+  if (ctrl && shift && IsKeyPressed(KEY_V)) {
+    const char *s = GetClipboardText();
+    if (s) {
+      tvm_console_write(vm, s, strlen(s));
+      sent = true;
+    }
+  }
+
+  /* 2. step again, so the echo appears this frame */
+  if (sent)
+    tvm_step(vm);
+
+  /* 3. read */
+  unsigned char buf[1024];
+  size_t len;
+  while ((len = tvm_console_read(vm, buf, sizeof buf)) > 0)
+    for (size_t i = 0; i < len; i++) {
+      unsigned char c = buf[i];
+      if (t->esc == 1) {
+        t->esc = (c == '[') ? 2 : 0;
+        t->n = t->par[0] = t->par[1] = 0;
+      } else if (t->esc == 2) {
+        if (c >= '0' && c <= '9') {
+          if (t->n < 2)
+            t->par[t->n] = t->par[t->n] * 10 + c - '0';
+          continue;
+        }
+        if (c == ';')
+          t->n++;
+        if (c < 0x40)
+          continue;
+        t->esc = 0;
+        int p = t->par[0], by = p ? p : 1;
+        int line = t->y * TVM_COLS;
+        int at = line + (t->x < TVM_COLS ? t->x : TVM_COLS - 1);
+        if (c == 'A')
+          t->y -= by;
+        if (c == 'B')
+          t->y += by;
+        if (c == 'C')
+          t->x += by;
+        if (c == 'D')
+          t->x -= by;
+        if (c == 'H')
+          t->y = by - 1, t->x = t->par[1] ? t->par[1] - 1 : 0;
+        if (c == 'J' || c == 'K') { /* erase screen / line */
+          int from = p == 0 ? at : c == 'J' ? 0 : line;
+          int to = p == 1 ? at + 1 : c == 'J' ? end : line + TVM_COLS;
+          memset(t->cell + from, ' ', to - from);
+        }
+        if (c == 'n' && p == 6) { /* where is the cursor? */
+          char r[32];
+          int n = snprintf(r, sizeof r, "\x1b[%d;%dR", t->y + 1, t->x + 1);
+          tvm_console_write(vm, r, n);
+        }
+        t->x = t->x < 0 ? 0 : t->x >= TVM_COLS ? TVM_COLS - 1 : t->x;
+        t->y = t->y < 0 ? 0 : t->y >= TVM_ROWS ? TVM_ROWS - 1 : t->y;
+      } else if (c == 0x1b) {
+        t->esc = 1;
+      } else if (c == '\r') {
+        t->x = 0;
+      } else if (c == '\b') {
+        if (t->x > 0)
+          t->x--;
+      } else if (c == '\t') {
+        t->x = (t->x + 8) & ~7;
+        if (t->x >= TVM_COLS)
+          t->x = TVM_COLS - 1;
+      } else {
+        bool print = c >= 32 && (c & 0xC0) != 0x80;
+        bool down = c == '\n';
+        if (print && t->x >= TVM_COLS)
+          t->x = 0, down = true;
+        if (down) {
+          if (t->y < TVM_ROWS - 1) {
+            t->y++;
+          } else {
+            memmove(t->cell, t->cell + TVM_COLS, end - TVM_COLS);
+            memset(t->cell + end - TVM_COLS, ' ', TVM_COLS);
+          }
+        }
+        if (print)
+          t->cell[t->y * TVM_COLS + t->x++] = c < 127 ? (char)c : '?';
+      }
+    }
+
+  /* 4. draw, bottom right like the resource HUD */
+  float w = TVM_COLS * 10 + 8, h = TVM_ROWS * 20 + 8;
+  float x = GetScreenWidth() - w - RESOURCE_HUD_MARGIN;
+  float y = GetScreenHeight() - h - RESOURCE_HUD_MARGIN;
+  GuiPanel((Rectangle){x, y - 24, w, h + 24}, "Computer");
+  DrawRectangle(x, y, w, h, BLACK);
+  int cur = t->x < TVM_COLS ? t->x : TVM_COLS - 1;
+  DrawRectangle(x + 4 + cur * 10, y + 4 + t->y * 20, 10, 20, DARKGRAY);
+  for (int i = 0; i < end; i++)
+    if (t->cell[i] != ' ')
+      DrawTextCodepoint(
+          font, t->cell[i],
+          (Vector2){x + 4 + (i % TVM_COLS) * 10, y + 4 + (i / TVM_COLS) * 20},
+          18, LIGHTGRAY);
+}
+
 static inline void selection_hud(World *world) {
   if (!world->selected) {
     return;
@@ -488,6 +664,9 @@ static inline void selection_hud(World *world) {
   case KIND_BUILDING:
     break;
   case KIND_OIL:
+    break;
+  case KIND_COMPUTER:
+    computer_terminal(world->selected->as.computer.vm);
     break;
 
   default:
