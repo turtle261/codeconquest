@@ -42,3 +42,22 @@ static inline b3Vec3 to_b3vec3(Vector3 v) { return (b3Vec3){v.x, v.y, v.z}; }
 #define RESOURCE_HUD_MARGIN 16
 #define MAX_COMPUTERS 32
 #define MAX_SHARED_FS_FILE_SIZE 128
+
+/* Orders for KIND_ROBOT entities */
+typedef enum OrderKind {
+  ORDER_NONE = 0,
+  ORDER_MOVE_TO,      // Move to coordinates
+  ORDER_SET_VELOCITY, // 3D vector relative to current position. FLT_MAX means
+                      // maximum speed.
+} OrderKind;
+/* Orders for KIND_ROBOT entities */
+typedef enum QueryKind {
+  QUERY_NONE = 0,
+  QUERY_GET_VELOCITY,
+  QUERY_GET_POSITION
+} QueryKind;
+
+typedef struct Order {
+  uint8_t kind; // OrderKind
+  b3Vec3 set_data;
+} Order;

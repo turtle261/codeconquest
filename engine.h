@@ -22,6 +22,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "box3d/include/box3d/types.h"
 #include "camera.h"
 #include "common.h"
+#include "ingame_command_parse.h"
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-result"
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -110,23 +111,6 @@ typedef struct EntityDef {
   uint8_t kind;
 } EntityDef;
 
-/* Orders for KIND_ROBOT entities */
-typedef enum OrderKind {
-  ORDER_NONE = 0,
-  ORDER_MOVE_TO,      // Move to coordinates
-  ORDER_SET_VELOCITY, // 3D vector relative to current position. FLT_MAX means
-                      // maximum speed.
-} OrderKind;
-/* Orders for KIND_ROBOT entities */
-typedef enum QueryKind {
-  QUERY_NONE = 0,
-  QUERY_GET_VELOCITY,
-  QUERY_GET_POSITION
-} QueryKind;
-typedef struct Order {
-  uint8_t kind; // OrderKind
-  b3Vec3 set_data;
-} Order;
 typedef enum RobotKind {
   KIND_ROVER,
   KIND_DRONE,
@@ -556,20 +540,29 @@ static inline void step_ingame_computer_to_robot_actions(World *world) {
   uint8_t len = world->num_computers;
   for (unsigned short i = 0; i < len; i++) {
     Entity *e = world->computers[i];
-    char data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
-    long query_file_size = tvm_file_read(e->as.computer.vm, "get", data, 128);
-    long order_file_size = tvm_file_read(e->as.computer.vm, "order", data, 128);
-    if (query_file_size <= 0 && order_file_size <= 0) {
-      continue; // Don't do anything if the computer hasn't done anything for
-                // us to act on yet. Take Empty file as nothing also (size as
-                // 0).
-    }
+    char query_data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
+    char order_data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
+    long query_file_size =
+        tvm_file_read(e->as.computer.vm, "get", query_data, 128);
+    long order_file_size =
+        tvm_file_read(e->as.computer.vm, "order", query_data, 128);
+
     if (query_file_size > 0) { /* Robot Query Logic goes here. */
       /* If successful, delete the get file since we instantly return
        * something to the query file*/
-      tvm_file_remove(e->as.computer.vm, "get");
+
+      QueryCommand result = parse_file_query(query_data, 0);
+      if (result.kind != QUERY_NONE && world->robot_by_id[result.robot_id]) {
+        world->robot_by_id[result.robot_id]->as.robot.query_kind = result.kind;
+        tvm_file_remove(e->as.computer.vm, "get");
+      }
     }
     if (order_file_size > 0) { /* Robot Order Logic goes here */
+      QueryCommand result = parse_file_query(order_data, 0);
+      if (result.kind != ORDER_NONE && world->robot_by_id[result.robot_id]) {
+        world->robot_by_id[result.robot_id]->as.robot.order.kind = result.kind;
+        tvm_file_remove(e->as.computer.vm, "order");
+      }
     }
   }
   /*
