@@ -40,3 +40,5 @@ static inline b3Vec3 to_b3vec3(Vector3 v) { return (b3Vec3){v.x, v.y, v.z}; }
 #define RESOURCE_HUD_W 208
 #define RESOURCE_HUD_H 96
 #define RESOURCE_HUD_MARGIN 16
+#define MAX_COMPUTERS 32
+#define MAX_SHARED_FS_FILE_SIZE 128

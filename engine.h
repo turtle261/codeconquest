@@ -157,22 +157,24 @@ typedef struct Entity {
     } resource_oil;
     struct {
       float timer;
-      uint8_t state : 6;
-      uint8_t owner : 2; // 0 is player, 1..3 are other
+      uint8_t state;
       uint16_t health;
     } building;
     struct {
       tvm *vm;
     } computer;
     struct {
-      uint16_t network_id;
       uint16_t health;
+      uint16_t robot_id;
+      uint8_t network_id
+          : 3; // If 0, is disconnected. Else matches player ID's network.
       uint8_t robot_kind : 4;
       uint8_t query_kind : 4;
       Order order;
     } robot;
   } as;
   uint8_t dead : 1;
+  uint8_t owner : 3; // 0 is no player; 1..7=players; 1 = main player;
 } Entity;
 
 typedef struct World {
@@ -193,6 +195,9 @@ typedef struct World {
   Entity **array_of_entities;
   uint64_t seed;
   Entity *selected;
+  Entity *computers[MAX_COMPUTERS];
+  uint8_t num_computers;
+  Entity *robot_by_id[65536];
 } World;
 
 static inline void init_entity_specialties(Entity *e) {
@@ -224,15 +229,18 @@ static inline void init_entity_specialties(Entity *e) {
     /* Initialize the computer at creation so  computers made prior the games
      * starting don't slow down the game.*/
     for (unsigned char i = 0; i < 240; ++i) {
-      tvm_step(e->as.computer.vm);
+      tvm_step(e->as.computer.vm); /* Init */
     }
     break;
-  case KIND_ROBOT:
+  case KIND_ROBOT: {
+    static unsigned tmprobotids = 0;
     e->as.robot.robot_kind = KIND_ROVER;
     e->as.robot.order.kind = ORDER_SET_VELOCITY;
     e->as.robot.order.set_data = (b3Vec3){100.0f, 0.0f, 10.0f};
     e->as.robot.health = 65535;
-    break;
+    e->as.robot.network_id = e->owner;
+    e->as.robot.robot_id = ++tmprobotids;
+  } break;
   default:
     break;
   }
@@ -343,8 +351,13 @@ static inline void delete_world(World *this) {
  * for rendering */
 static inline void create_entity(World *world, uint8_t entity_id,
                                  b3Vec3 position) {
+  if (world->entity_definitions[entity_id].kind == KIND_COMPUTER &&
+      world->num_computers == MAX_COMPUTERS) {
+    return; /* Don't make a new computer if limit is hit */
+  }
   Entity *retval = calloc(1, sizeof(Entity));
   retval->def = &world->entity_definitions[entity_id];
+  retval->owner = 1; // stub. TODO: Fix
   init_entity_specialties(retval);
   b3BodyDef bodyDef = b3DefaultBodyDef();
   bodyDef.type = b3_dynamicBody;
@@ -359,6 +372,16 @@ static inline void create_entity(World *world, uint8_t entity_id,
       b3CreateHullShape(retval->body_id, &shapeDef, retval->def->hull);
 
   world->array_of_entities[world->num_entities++] = retval;
+  switch ((EntityKind)retval->def->kind) {
+  case KIND_COMPUTER:
+    world->computers[world->num_computers++] = retval;
+    break;
+  case KIND_ROBOT:
+    world->robot_by_id[retval->as.robot.robot_id] = retval;
+    break;
+  default:
+    break;
+  }
 }
 
 /* Because once the entities are created, they are registered in the physical
@@ -393,12 +416,12 @@ static inline void step_robot(Entity *e) {
   }
   if (e->as.robot.query_kind) {
     switch ((QueryKind)e->as.robot.query_kind) {
-    case QUERY_GET_POSITION:
+    case QUERY_GET_POSITION: {
       b3Vec3 pos = b3Body_GetPosition(e->body_id);
       printf("Positions: %f, %f, %f\n", pos.x, pos.y,
              pos.z); // Replace with write to shared file
       e->as.robot.query_kind = QUERY_NONE;
-      break;
+    } break;
     case QUERY_GET_VELOCITY:
       break;
     default:
@@ -407,7 +430,7 @@ static inline void step_robot(Entity *e) {
   }
   if (e->as.robot.order.kind) {
     switch ((OrderKind)e->as.robot.order.kind) {
-    case ORDER_SET_VELOCITY:
+    case ORDER_SET_VELOCITY: {
       float downward = (b3Body_GetLinearVelocity(e->body_id)).y;
       b3Vec3 val = ORDER_VELOCITY(e->as.robot.order.set_data,
                                   ROBOT_TOP_SPEED[e->as.robot.robot_kind]);
@@ -416,7 +439,7 @@ static inline void step_robot(Entity *e) {
         val.y = downward;
       }
       b3Body_SetLinearVelocity(e->body_id, val);
-      break;
+    } break;
     case ORDER_MOVE_TO:
       break;
 
@@ -425,9 +448,18 @@ static inline void step_robot(Entity *e) {
     }
   }
 }
+static inline void step_computers(World *world) {
+  uint8_t len = world->num_computers;
+  for (uint8_t i = 0; i < len; ++i) {
+    if (world->computers[i]) {
+      tvm_step(world->computers[i]->as.computer.vm);
+    }
+  }
+}
 
 static inline void update_entities(World *world) {
-  for (uint32_t i = 0; i < world->num_entities; ++i) {
+  uint32_t len = world->num_entities;
+  for (uint32_t i = 0; i < len; ++i) {
     /* Switch to handle each entity type */
     Entity *e = world->array_of_entities[i];
     switch ((EntityKind)e->def->kind) {
@@ -464,7 +496,8 @@ static inline void update_entities(World *world) {
       }
       break;
     case KIND_COMPUTER:
-      tvm_step(e->as.computer.vm);
+      /* Handled on it's own before this function */
+      // tvm_step(e->as.computer.vm);
       break;
     case KIND_ROBOT:
       step_robot(e);
@@ -475,14 +508,41 @@ static inline void update_entities(World *world) {
   }
 
   /* Destroy dead entities. Mutates array indices */
+
   for (uint32_t i = 0; i < world->num_entities;) {
     Entity *e = world->array_of_entities[i];
     if (e->dead) {
-      b3DestroyBody(e->body_id);
-      if (e == world->selected) {
-        world->selected = NULL;
+      { /* Entity Type Specific Cleanup */
+        switch ((EntityKind)e->def->kind) {
+        case KIND_COMPUTER:
+          for (uint8_t j = 0; j < world->num_computers; ++j) {
+            if (e == world->computers[j]) {
+              world->computers[j] =
+                  world->computers[--world->num_computers]; // Overwrite it with
+                                                            // the last computer
+                                                            // in list
+              world->computers[world->num_computers] =
+                  NULL; // Remove the duplicate.
+            }
+          }
+          tvm_destroy(e->as.computer.vm);
+
+          break;
+        case KIND_ROBOT:
+          world->robot_by_id[e->as.robot.robot_id] = NULL;
+          break;
+        default:
+          break;
+        }
       }
-      free(e);
+      { /* Free the entity */
+
+        b3DestroyBody(e->body_id);
+        if (e == world->selected) {
+          world->selected = NULL;
+        }
+        free(e);
+      }
       world->array_of_entities[i] =
           world->array_of_entities[--world->num_entities];
     } else
@@ -490,10 +550,93 @@ static inline void update_entities(World *world) {
   }
 }
 
+static inline void step_ingame_computer_to_robot_actions(World *world) {
+
+  /* Iterate through Computers */
+  uint8_t len = world->num_computers;
+  for (unsigned short i = 0; i < len; i++) {
+    Entity *e = world->computers[i];
+    char data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
+    long query_file_size = tvm_file_read(e->as.computer.vm, "get", data, 128);
+    long order_file_size = tvm_file_read(e->as.computer.vm, "order", data, 128);
+    if (query_file_size <= 0 && order_file_size <= 0) {
+      continue; // Don't do anything if the computer hasn't done anything for
+                // us to act on yet. Take Empty file as nothing also (size as
+                // 0).
+    }
+    if (query_file_size > 0) { /* Robot Query Logic goes here. */
+      /* If successful, delete the get file since we instantly return
+       * something to the query file*/
+      tvm_file_remove(e->as.computer.vm, "get");
+    }
+    if (order_file_size > 0) { /* Robot Order Logic goes here */
+    }
+  }
+  /*
+  for (uint32_t i = 0; i < world->num_entities; ++i) {
+    Entity *e = world->array_of_entities[i];
+    if (e->def->kind == KIND_COMPUTER) {
+      char data[256] = {0};
+      if (tvm_file_read(e->as.computer.vm, "get", (void *)data, 255) >= 1) {
+        if (data[0] == 'P' && data[1] == 'O' && data[2] == 'S' &&
+            data[8] == '\n') {
+          char substr[6] = {0};
+          for (unsigned j = 0; j < 5 && (data[i] != '\n' && data[i] != '\0');
+               ++j) {
+            substr[j] = data[j + 3];
+          }
+          unsigned short result = strtoul(substr, NULL, 10);
+          for (unsigned short j = 0; j < robot_amount; ++j) {
+            if (result == robot_ids[j]) {
+              robot_list[j]->as.robot.query_kind = QUERY_GET_POSITION;
+            };
+          }
+        }
+      }
+    }
+  }*/
+}
+
+static inline void computer_terminal_user_input_to_machine(tvm *vm) {
+  static const struct {
+    int key;
+    const char *seq;
+  } map[] = {
+      {KEY_ENTER, "\r"},    {KEY_KP_ENTER, "\r"},  {KEY_BACKSPACE, "\x7f"},
+      {KEY_TAB, "\t"},      {KEY_ESCAPE, "\x1b"},  {KEY_UP, "\x1b[A"},
+      {KEY_DOWN, "\x1b[B"}, {KEY_RIGHT, "\x1b[C"}, {KEY_LEFT, "\x1b[D"},
+      {KEY_HOME, "\x1b[H"}, {KEY_END, "\x1b[F"},   {KEY_DELETE, "\x1b[3~"}};
+
+  bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+  bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+  for (int c; (c = GetCharPressed()) > 0;) {
+    int n;
+    const char *u = CodepointToUTF8(c, &n);
+    tvm_console_write(vm, u, n);
+  }
+  for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++)
+    if (IsKeyPressed(map[i].key) || IsKeyPressedRepeat(map[i].key)) {
+      tvm_console_write(vm, map[i].seq, strlen(map[i].seq));
+    }
+  if (ctrl && !shift)
+    for (int k = KEY_A; k <= KEY_Z; k++)
+      if (IsKeyPressed(k) || IsKeyPressedRepeat(k)) {
+        char b = (char)(k - KEY_A + 1); /* Ctrl+C = 3, ... */
+        tvm_console_write(vm, &b, 1);
+      }
+  if (ctrl && shift && IsKeyPressed(KEY_V)) {
+    const char *s = GetClipboardText();
+    if (s) {
+      tvm_console_write(vm, s, strlen(s));
+    }
+  }
+}
+
 /* DO NOT GIVE NULL */
 static inline void step_world(World *this) {
   /* Lock Camera on computer */
-  if (!this->selected || this->selected->def->kind != KIND_COMPUTER) {
+  Entity *selected = this->selected;
+  if (!selected || selected->def->kind != KIND_COMPUTER) {
     camera_update(&this->camera);
   }
   BeginDrawing();
@@ -505,8 +648,15 @@ static inline void step_world(World *this) {
                             this->ground_box.base.aabb.lowerBound.x,
                         this->ground_box.base.aabb.upperBound.z -
                             this->ground_box.base.aabb.lowerBound.z});
-  b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
+  /* Send input first so response is possible to be recieved on same frame */
+  if (selected && selected->def->kind == KIND_COMPUTER &&
+      selected->owner == 1) {
+    computer_terminal_user_input_to_machine(selected->as.computer.vm);
+  }
+  step_computers(this);
+  step_ingame_computer_to_robot_actions(this);
   update_entities(this);
+  b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
 }
 
 /* Runs a void function after 3d and before ending drawing. Can be NULL. */
@@ -590,14 +740,6 @@ static inline void computer_terminal(tvm *vm) {
     int x, y, esc, n, par[2];
   } *list;
   static Font font;
-  static const struct {
-    int key;
-    const char *seq;
-  } map[] = {
-      {KEY_ENTER, "\r"},    {KEY_KP_ENTER, "\r"},  {KEY_BACKSPACE, "\x7f"},
-      {KEY_TAB, "\t"},      {KEY_ESCAPE, "\x1b"},  {KEY_UP, "\x1b[A"},
-      {KEY_DOWN, "\x1b[B"}, {KEY_RIGHT, "\x1b[C"}, {KEY_LEFT, "\x1b[D"},
-      {KEY_HOME, "\x1b[H"}, {KEY_END, "\x1b[F"},   {KEY_DELETE, "\x1b[3~"}};
   const int end = TVM_COLS * TVM_ROWS;
 
   if (!vm)
@@ -621,39 +763,6 @@ static inline void computer_terminal(tvm *vm) {
     t->next = list;
     list = t;
   }
-
-  /* 1. write */
-  bool sent = false;
-  bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
-  bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-  for (int c; (c = GetCharPressed()) > 0; sent = true) {
-    int n;
-    const char *u = CodepointToUTF8(c, &n);
-    tvm_console_write(vm, u, n);
-  }
-  for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++)
-    if (IsKeyPressed(map[i].key) || IsKeyPressedRepeat(map[i].key)) {
-      tvm_console_write(vm, map[i].seq, strlen(map[i].seq));
-      sent = true;
-    }
-  if (ctrl && !shift)
-    for (int k = KEY_A; k <= KEY_Z; k++)
-      if (IsKeyPressed(k) || IsKeyPressedRepeat(k)) {
-        char b = (char)(k - KEY_A + 1); /* Ctrl+C = 3, ... */
-        tvm_console_write(vm, &b, 1);
-        sent = true;
-      }
-  if (ctrl && shift && IsKeyPressed(KEY_V)) {
-    const char *s = GetClipboardText();
-    if (s) {
-      tvm_console_write(vm, s, strlen(s));
-      sent = true;
-    }
-  }
-
-  /* 2. step again, so the echo appears this frame */
-  if (sent)
-    tvm_step(vm);
 
   /* 3. read */
   unsigned char buf[1024];

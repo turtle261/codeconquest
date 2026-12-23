@@ -33,7 +33,7 @@ int main(void) {
       {"assets/bigboulder.glb", 3.0f, KIND_SILICON},
       {"assets/computer.glb", 4.0f, KIND_COMPUTER},
       {"assets/radio.glb", 3.0f, KIND_COMPUTER},
-      {"assets/radio.glb", 10.0f, KIND_ROBOT},
+      {"assets/warehouse.glb", 5.0f, KIND_ROBOT},
       {"assets/generator.glb", 3.0f, KIND_COMPUTER}};
   World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 9);
 
