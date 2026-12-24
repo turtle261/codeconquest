@@ -33,25 +33,3 @@ static inline void camera_init(Camera3D *this) {
   this->fovy = DEFAULT_CAMERA_FOV;
   this->projection = CAMERA_PERSPECTIVE;
 }
-
-static inline void camera_update(Camera3D *this) {
-  float dt = GetFrameTime();
-  float pan = RTS_PAN_SPEED * dt;
-
-  Vector3 move = {(IsKeyDown(KEY_W) - IsKeyDown(KEY_S)) * pan,
-                  (IsKeyDown(KEY_D) - IsKeyDown(KEY_A)) * pan, 0.0f};
-  UpdateCameraPro(this, move, (Vector3){0.0f, 0.0f, 0.0f},
-                  -GetMouseWheelMove() * RTS_ZOOM_STEP);
-
-  if (IsKeyDown(KEY_Q))
-    CameraYaw(this, -RTS_ORBIT_SPEED * dt, true);
-  if (IsKeyDown(KEY_E))
-    CameraYaw(this, RTS_ORBIT_SPEED * dt, true);
-
-  /* Keep the zoom within limits */
-  float d = Vector3Distance(this->position, this->target);
-  if (d < RTS_MIN_DIST)
-    CameraMoveToTarget(this, RTS_MIN_DIST - d);
-  else if (d > RTS_MAX_DIST)
-    CameraMoveToTarget(this, RTS_MAX_DIST - d);
-}
