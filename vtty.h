@@ -85,6 +85,8 @@ static inline Terminal *init_terminal(const char *font_path,
     goto fail;
   }
   if (pid == 0 && execl(program_path, program_path, NULL) == -1) {
+    perror("execl");
+    _exit(127);
     goto fail;
   }
 
@@ -106,9 +108,9 @@ fail:
 static inline void update_vterm(Terminal *terminal) {
   /* Handle Raylib Keyboard input being passed into the VTerm */
   int c;
-  ssize_t n;
-  size_t len;
-  VTermModifier mod;
+  ssize_t n = 0;
+  size_t len = 0;
+  VTermModifier mod = VTERM_MOD_NONE;
   while ((c = GetCharPressed()) > 0) {
     mod = VTERM_MOD_NONE;
 
