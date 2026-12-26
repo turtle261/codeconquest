@@ -1,0 +1,8 @@
+533a534,540
+> void hvc1_write(void *opaque, const uint8_t *buf, int len);
+> 
+> /* Global variable consumed by patch code in riscv_machine */
+> CharacterDevice hvc1 = {.write_data = hvc1_write}; /* /dev/hvc1 in guest */	
+> 	
+> 
+> 

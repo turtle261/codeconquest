@@ -1,0 +1,10 @@
+895a896,904
+> 	/* Create an additional terminal for host-guest interaction
+>      	* behind-the-scenes */
+>     	extern CharacterDevice hvc1; /* We assume there pre-exists a global variable
+>                                     called hvc1 of type CharacterDevice! */
+>     	vbus->irq = &s->plic_irq[irq_num];
+>     	hvc1.opaque = virtio_console_init(vbus, &hvc1);
+>     	vbus->addr += VIRTIO_SIZE;
+>     	irq_num++;
+>     	s->virtio_count++;

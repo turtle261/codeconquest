@@ -1,0 +1,4 @@
+239c239
+<     #define SUPPORT_FILEFORMAT_JPG      0       // Disabled by default
+---
+>     #define SUPPORT_FILEFORMAT_JPG      1       // Disabled by default
