@@ -21,6 +21,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include <fcntl.h>
 #include <pty.h>
 #include <stdio.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <vterm.h>
 #include <vterm_keycodes.h>
@@ -39,6 +40,7 @@ typedef struct Terminal {
   VTermScreen *screen;
   VTerm *term;
   int fd; /* The forkpty file descriptor */
+  pid_t pid;
   char buf[4096];
 } Terminal;
 
@@ -84,11 +86,14 @@ static inline Terminal *init_terminal(const char *font_path,
   if (pid < 0) { /*Ugh */
     goto fail;
   }
-  if (pid == 0 && execl(program_path, program_path, NULL) == -1) {
+  /* If the current pid==0, then it's executing in the previously forked pty. */
+  if (pid == 0 && execl(program_path, program_arg, NULL) == -1) {
     perror("execl");
-    _exit(127);
-    goto fail;
+    _exit(127); /* Exit with command not found error code if execl failed
+                   because then that process wasn't swallowed by program_path */
   }
+
+  terminal->pid = pid; /* So it can be deleted later */
 
   /* Make read and write return immediately */
   fcntl(terminal->fd, F_SETFL, O_NONBLOCK);
@@ -100,6 +105,10 @@ fail:
     if (terminal->term) {
       vterm_free(terminal->term);
     }
+    kill(terminal->pid, SIGTERM);    /* Kill execl'd process */
+    waitpid(terminal->pid, NULL, 0); /* Wait for the execl'd process to end*/
+
+    close(terminal->fd); /* Close forkpty's file descriptor */
     free(terminal);
   }
   return NULL;
