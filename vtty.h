@@ -216,13 +216,6 @@ static inline void update_grid(Terminal *terminal) {
   }
 }
 
-/* Merged update function including updating vterm then the grid based on the
- * updated vterm; Can be drawn after.*/
-static inline void update_terminal(Terminal *terminal) {
-  update_vterm(terminal);
-  update_grid(terminal);
-}
-
 /* Draws the terminal centered on the screen with a 800x600 size */
 static inline void draw_grid(Terminal *terminal) {
   uint16_t xp = (GetScreenWidth() - TERM_WIDTH) / 2;
