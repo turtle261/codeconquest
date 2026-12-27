@@ -71,6 +71,7 @@ static inline Terminal *init_terminal(const char *font_path,
   if (!terminal->screen) {
     goto fail;
   }
+  vterm_set_utf8(terminal->term, 1);
 
   /* This will set the preferred font but fallback to something ugly */
   terminal->font = LoadFontEx(font_path, TERM_CHAR_HEIGHT, NULL, 0);
