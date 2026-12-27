@@ -5,10 +5,16 @@ CEXTRA=-Wall   -Werror -Wno-error=stringop-overflow
 
 
 main:
-	${CC}  main.c  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread -o m ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -I./tinyemu-2019-12-21
+	${CC}  main.c  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread -o codeconquest.o ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -I./tinyemu-2019-12-21  -lvterm -c 
+	cd tinyemu-2019-12-21  && ${CC} -DCURL_DISABLE_TYPECHECK -O2 -Wall -g -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -MMD -flto=auto -march=native -D_GNU_SOURCE -DCONFIG_VERSION=\"2019-12-21\" -DCONFIG_RISCV_MAX_XLEN=64 -c -o temu.o temu.c -Dmain=temu_main && cd ..
+	${CC} codeconquest.o  tinyemu-2019-12-21/*.o  -o m -flto=auto -march=native -O3  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread  ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -I./tinyemu-2019-12-21  -lvterm 
 
 test:
-	${CC}  test.c  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread -o m ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -I./tinyemu-2019-12-21 -lvterm
+	#${CC}  test.c  -I./box3d/include ./box3d/build/src/libbox3d.a  -lm -lpthread -o m ${CFLAGS} ${CEXTRA} -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -I./tinyemu-2019-12-21 -lvterm
+	#make -C tinyemu-2019-12-21
+	cd tinyemu-2019-12-21  && ${CC} -DCURL_DISABLE_TYPECHECK -O2 -Wall -g -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -MMD -flto=auto -march=native -D_GNU_SOURCE -DCONFIG_VERSION=\"2019-12-21\" -DCONFIG_RISCV_MAX_XLEN=64 -c -o temu.o temu.c -Dmain=temu_main && cd ..
+	${CC} -DCURL_DISABLE_TYPECHECK -O2 -Wall -g -D_FILE_OFFSET_BITS=64 -D_LARGEFILE_SOURCE -MMD -flto=auto -march=native -D_GNU_SOURCE -DCONFIG_VERSION=\"2019-12-21\" -DCONFIG_RISCV_MAX_XLEN=64 -c  -o test.o test.c  -flto=auto -march=native
+	${CC} test.o  tinyemu-2019-12-21/*.o  -o linked -Linclude -lraylib -lGL -lm -lpthread -ldl -lrt -lX11 -I./tinyemu-2019-12-21 -lvterm  -lm -lpthread   -flto=auto -march=native -O3
 
 
 fetchdep:
@@ -37,10 +43,14 @@ patchdep:
 
 dep:
 	AR=$(AR) CFLAGS="$(CFLAGS)" CC="$(CC)" bash build_raylib.sh
-	bash -c " cd box3d && ./build.sh"
+	cd box3d && chmod +x ./build.sh ; ./build.sh
 	echo '`make` should work now.'
 
 clean:
-	make -C raylib/src clean
 	rm -rf box3d/build box3d/.fetchcontent-cache
 	rm a.out m ./include/*.a
+	make -C raylib/src clean
+
+
+scrub: 
+	rm -rf raylib box3d tinyemu-2019-12-21

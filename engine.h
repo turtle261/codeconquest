@@ -33,12 +33,13 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "include/raymath.h"
 #include "include/rcamera.h"
 #include "include/rlgl.h"
-#include "tinyvm.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "vtty.h"
 
 #define VEC3GROUND (Vector3){0.0f, 0.0f, 0.0f}
 
@@ -145,7 +146,7 @@ typedef struct Entity {
       uint16_t health;
     } building;
     struct {
-      tvm *vm;
+      Terminal *vm;
     } computer;
     struct {
       uint16_t health;
@@ -207,15 +208,16 @@ static inline void init_entity_specialties(Entity *e) {
   case KIND_BUILDING:
     e->as.building.health = 65535;
     break;
-  case KIND_COMPUTER:
-    e->as.computer.vm = tvm_create(
-        "/tmp/diskimage-linux-riscv-2018-09-23/root-riscv64.bin", 128);
-    /* Initialize the computer at creation so  computers made prior the games
-     * starting don't slow down the game.*/
-    for (unsigned char i = 0; i < 240; ++i) {
-      tvm_step(e->as.computer.vm); /* Init */
-    }
-    break;
+  case KIND_COMPUTER: {
+    extern char *gameargv;
+    /* Running this program as temu should invoke temu */
+    const char *args[2] = {
+        "temu", "/tmp/diskimage-linux-riscv-2018-09-23/root-riscv64.cfg"};
+    /* The emulator runs as a new process */
+    e->as.computer.vm =
+        init_terminal("assets/assets/PixelOperatorMono.ttf", gameargv, args);
+
+  } break;
   case KIND_ROBOT: {
     static unsigned tmprobotids = 0;
     e->as.robot.robot_kind = KIND_ROVER;
@@ -310,7 +312,7 @@ static inline void delete_world(World *this) {
     /* First, turn off all computers -- destroy them */
     for (uint32_t i = 0; i < this->num_entities; ++i) {
       if ((EntityKind)this->array_of_entities[i]->def->kind == KIND_COMPUTER) {
-        tvm_destroy(this->array_of_entities[i]->as.computer.vm);
+        free_terminal(this->array_of_entities[i]->as.computer.vm);
       }
     }
     /* Unload assets first */
@@ -432,14 +434,6 @@ static inline void step_robot(Entity *e) {
     }
   }
 }
-static inline void step_computers(World *world) {
-  uint8_t len = world->num_computers;
-  for (uint8_t i = 0; i < len; ++i) {
-    if (world->computers[i]) {
-      tvm_step(world->computers[i]->as.computer.vm);
-    }
-  }
-}
 
 static inline void update_entities(World *world) {
   uint32_t len = world->num_entities;
@@ -509,7 +503,7 @@ static inline void update_entities(World *world) {
                   NULL; // Remove the duplicate.
             }
           }
-          tvm_destroy(e->as.computer.vm);
+          free_terminal(e->as.computer.vm);
 
           break;
         case KIND_ROBOT:
@@ -542,10 +536,8 @@ static inline void step_ingame_computer_to_robot_actions(World *world) {
     Entity *e = world->computers[i];
     char query_data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
     char order_data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
-    long query_file_size =
-        tvm_file_read(e->as.computer.vm, "get", query_data, 128);
-    long order_file_size =
-        tvm_file_read(e->as.computer.vm, "order", query_data, 128);
+    long query_file_size = read(e->as.computer.vm->fds[0], query_data, 128);
+    long order_file_size = read(e->as.computer.vm->fds[0], order_data, 128);
 
     if (query_file_size > 0) { /* Robot Query Logic goes here. */
       /* If successful, delete the get file since we instantly return
@@ -554,14 +546,12 @@ static inline void step_ingame_computer_to_robot_actions(World *world) {
       QueryCommand result = parse_file_query(query_data, 0);
       if (result.kind != QUERY_NONE && world->robot_by_id[result.robot_id]) {
         world->robot_by_id[result.robot_id]->as.robot.query_kind = result.kind;
-        tvm_file_remove(e->as.computer.vm, "get");
       }
     }
     if (order_file_size > 0) { /* Robot Order Logic goes here */
       QueryCommand result = parse_file_query(order_data, 0);
       if (result.kind != ORDER_NONE && world->robot_by_id[result.robot_id]) {
         world->robot_by_id[result.robot_id]->as.robot.order.kind = result.kind;
-        tvm_file_remove(e->as.computer.vm, "order");
       }
     }
   }
@@ -609,9 +599,8 @@ static inline void step_world(World *this) {
   /* Send input first so response is possible to be recieved on same frame */
   if (selected && selected->def->kind == KIND_COMPUTER &&
       selected->owner == 1) {
-    computer_terminal_user_input_to_machine(selected->as.computer.vm);
+    update_vterm(selected->as.computer.vm);
   }
-  step_computers(this);
   step_ingame_computer_to_robot_actions(this);
   update_entities(this);
   b3World_Step(this->world_id, TIMESTEP, SUBSTEP);
@@ -722,7 +711,8 @@ static inline void selection_hud(World *world) {
   case KIND_OIL:
     break;
   case KIND_COMPUTER:
-    computer_terminal(world->selected->as.computer.vm);
+    update_grid(world->selected->as.computer.vm);
+    draw_grid(world->selected->as.computer.vm);
     break;
   case KIND_ROBOT:
     world->selected->as.robot.query_kind = QUERY_GET_POSITION;

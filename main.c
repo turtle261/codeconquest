@@ -14,17 +14,21 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 */
 
-#define TINYVM_IMPLEMENTATION
-#include "tinyvm.h"
 #define RAYGUI_IMPLEMENTATION
 #include "common.h"
 #include "engine.h"
 #include "include/raylib.h"
 #include <stdio.h>
 
-void wrap() { DrawRectangleLines(20, 20, 200, 200, WHITE); }
+int temu_main(int argc, char **argv);
 
-int main(void) {
+char *gameargv;
+
+int main(int argc, char **argv) {
+  if (strncmp("temu", argv[0], 4) == 0) {
+    printf("Called as temu\n");
+    return temu_main(argc, argv);
+  }
   AssetDef BASEDEFS[MAX_UNIQUE_MODEL_SOURCES] = {
       {"assets/boulder1.glb", 2.0f, KIND_ROCK},
       {"assets/boulder2.glb", 2.0f, KIND_ROCK},
@@ -36,6 +40,7 @@ int main(void) {
       {"assets/warehouse.glb", 5.0f, KIND_ROBOT},
       {"assets/generator.glb", 3.0f, KIND_COMPUTER}};
   World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 9);
+  gameargv = argv[0];
 
   for (unsigned i = 0; i < 8; i++) {
     create_entity(world, 0, (b3Vec3){0.0f + (i * 4), 2.0f, 0.0f});
