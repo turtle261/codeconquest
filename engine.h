@@ -215,7 +215,7 @@ static inline void init_entity_specialties(Entity *e) {
         "temu", "/tmp/diskimage-linux-riscv-2018-09-23/root-riscv64.cfg"};
     /* The emulator runs as a new process */
     e->as.computer.vm =
-        init_terminal("assets/assets/PixelOperatorMono.ttf", gameargv, args);
+        init_terminal("assets/PixelOperatorMono.ttf", gameargv, args);
 
   } break;
   case KIND_ROBOT: {
