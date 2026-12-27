@@ -474,8 +474,8 @@ static inline void update_entities(World *world) {
       }
       break;
     case KIND_COMPUTER:
-      /* Handled on it's own before this function */
-      // tvm_step(e->as.computer.vm);
+      /* Update the vterm buffer so when the user returns it is accurate */
+      pump_vterm(e->as.computer.vm);
       break;
     case KIND_ROBOT:
       step_robot(e);
@@ -555,29 +555,6 @@ static inline void step_ingame_computer_to_robot_actions(World *world) {
       }
     }
   }
-  /*
-  for (uint32_t i = 0; i < world->num_entities; ++i) {
-    Entity *e = world->array_of_entities[i];
-    if (e->def->kind == KIND_COMPUTER) {
-      char data[256] = {0};
-      if (tvm_file_read(e->as.computer.vm, "get", (void *)data, 255) >= 1) {
-        if (data[0] == 'P' && data[1] == 'O' && data[2] == 'S' &&
-            data[8] == '\n') {
-          char substr[6] = {0};
-          for (unsigned j = 0; j < 5 && (data[i] != '\n' && data[i] != '\0');
-               ++j) {
-            substr[j] = data[j + 3];
-          }
-          unsigned short result = strtoul(substr, NULL, 10);
-          for (unsigned short j = 0; j < robot_amount; ++j) {
-            if (result == robot_ids[j]) {
-              robot_list[j]->as.robot.query_kind = QUERY_GET_POSITION;
-            };
-          }
-        }
-      }
-    }
-  }*/
 }
 
 /* DO NOT GIVE NULL */

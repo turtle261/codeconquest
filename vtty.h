@@ -121,20 +121,30 @@ fail:
     if (terminal->term) {
       vterm_free(terminal->term);
     }
-    kill(terminal->pid, SIGTERM);    /* Kill execl'd process */
-    waitpid(terminal->pid, NULL, 0); /* Wait for the execl'd process to end*/
 
-    close(terminal->fd); /* Close forkpty's file descriptor */
     free(terminal);
   }
   return NULL;
 }
 
+static inline void pump_vterm(Terminal *terminal) {
+  ssize_t n = 0;
+  size_t len = 0;
+  while ((n = read(terminal->fd, terminal->buf, sizeof(terminal->buf))) >
+         0) { /* Get chars from program, write into vterm*/
+    vterm_input_write(terminal->term, terminal->buf, n);
+  }
+  while ((len = vterm_output_read(terminal->term, terminal->buf,
+                                  sizeof(terminal->buf))) >
+         0) { /* Send keys entered into vterm over to the program */
+    n = write(terminal->fd, terminal->buf, len);
+  }
+}
+
 static inline void update_vterm(Terminal *terminal) {
   /* Handle Raylib Keyboard input being passed into the VTerm */
   int c;
-  ssize_t n = 0;
-  size_t len = 0;
+
   VTermModifier mod = VTERM_MOD_NONE;
   while ((c = GetCharPressed()) > 0) {
     mod = VTERM_MOD_NONE;
@@ -181,16 +191,7 @@ static inline void update_vterm(Terminal *terminal) {
   if (IsKeyPressed(KEY_LEFT)) {
     vterm_keyboard_key(terminal->term, VTERM_KEY_LEFT, mod);
   }
-
-  while ((n = read(terminal->fd, terminal->buf, sizeof(terminal->buf))) >
-         0) { /* Get chars from program, write into vterm*/
-    vterm_input_write(terminal->term, terminal->buf, n);
-  }
-  while ((len = vterm_output_read(terminal->term, terminal->buf,
-                                  sizeof(terminal->buf))) >
-         0) { /* Send keys entered into vterm over to the program */
-    n = write(terminal->fd, terminal->buf, len);
-  }
+  pump_vterm(terminal);
 }
 
 /* Updates the character and colors grids based on the VTermScreen */
@@ -247,6 +248,14 @@ void free_terminal(Terminal *terminal) {
     if (terminal->term) {
       vterm_free(terminal->term);
     }
+    kill(terminal->pid, SIGTERM);    /* Kill execl'd process */
+    waitpid(terminal->pid, NULL, 0); /* Wait for the execl'd process to end*/
+
+    close(terminal->fd); /* Close forkpty's file descriptor */
+    close(terminal->fds[0]);
+    close(terminal->fds[1]);
+    UnloadFont(
+        terminal->font); /* TODO: Fix. Each terminal loads it's own font */
     free(terminal);
   }
 }

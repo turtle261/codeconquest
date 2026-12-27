@@ -44,6 +44,7 @@ patchdep:
 dep:
 	AR=$(AR) CFLAGS="$(CFLAGS)" CC="$(CC)" bash build_raylib.sh
 	cd box3d && chmod +x ./build.sh ; ./build.sh
+	make -C tinyemu-2019-12-21
 	echo '`make` should work now.'
 
 clean:

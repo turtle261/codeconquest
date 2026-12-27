@@ -25,6 +25,7 @@ int temu_main(int argc, char **argv);
 char *gameargv;
 
 int main(int argc, char **argv) {
+
   if (strncmp("temu", argv[0], 4) == 0) {
     printf("Called as temu\n");
     return temu_main(argc, argv);
@@ -61,6 +62,7 @@ int main(int argc, char **argv) {
   create_entity(world, 6, (b3Vec3){20.0f, 10.0f, -10.0f});
   create_entity(world, 7, (b3Vec3){-20.0f, 10.0f, -15.0f});
   create_entity(world, 7, (b3Vec3){-20.0f, 20.0f, -15.0f});
+  SetExitKey(KEY_NULL);
 
   while (want_window_open()) {
     step_world(world);
