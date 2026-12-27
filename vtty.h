@@ -34,6 +34,55 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #define TERM_WIDTH 800
 #define TERM_HEIGHT 600
 
+static const VTermKey keymap[KEY_KP_EQUAL + 1] = {
+    [KEY_ENTER] = VTERM_KEY_ENTER,
+    [KEY_TAB] = VTERM_KEY_TAB,
+    [KEY_BACKSPACE] = VTERM_KEY_BACKSPACE,
+    [KEY_ESCAPE] = VTERM_KEY_ESCAPE,
+    [KEY_UP] = VTERM_KEY_UP,
+    [KEY_DOWN] = VTERM_KEY_DOWN,
+    [KEY_LEFT] = VTERM_KEY_LEFT,
+    [KEY_RIGHT] = VTERM_KEY_RIGHT,
+    [KEY_INSERT] = VTERM_KEY_INS,
+    [KEY_DELETE] = VTERM_KEY_DEL,
+    [KEY_HOME] = VTERM_KEY_HOME,
+    [KEY_END] = VTERM_KEY_END,
+    [KEY_PAGE_UP] = VTERM_KEY_PAGEUP,
+    [KEY_PAGE_DOWN] = VTERM_KEY_PAGEDOWN,
+    [KEY_F1] = VTERM_KEY_FUNCTION(1),
+    [KEY_F2] = VTERM_KEY_FUNCTION(2),
+    [KEY_F3] = VTERM_KEY_FUNCTION(3),
+    [KEY_F4] = VTERM_KEY_FUNCTION(4),
+    [KEY_F5] = VTERM_KEY_FUNCTION(5),
+    [KEY_F6] = VTERM_KEY_FUNCTION(6),
+    [KEY_F7] = VTERM_KEY_FUNCTION(7),
+    [KEY_F8] = VTERM_KEY_FUNCTION(8),
+    [KEY_F9] = VTERM_KEY_FUNCTION(9),
+    [KEY_F10] = VTERM_KEY_FUNCTION(10),
+    [KEY_F11] = VTERM_KEY_FUNCTION(11),
+    [KEY_F12] = VTERM_KEY_FUNCTION(12),
+    [KEY_KP_0] = VTERM_KEY_KP_0,
+    [KEY_KP_1] = VTERM_KEY_KP_1,
+    [KEY_KP_2] = VTERM_KEY_KP_2,
+    [KEY_KP_3] = VTERM_KEY_KP_3,
+    [KEY_KP_4] = VTERM_KEY_KP_4,
+    [KEY_KP_5] = VTERM_KEY_KP_5,
+    [KEY_KP_6] = VTERM_KEY_KP_6,
+    [KEY_KP_7] = VTERM_KEY_KP_7,
+    [KEY_KP_8] = VTERM_KEY_KP_8,
+    [KEY_KP_9] = VTERM_KEY_KP_9,
+    [KEY_KP_DECIMAL] = VTERM_KEY_KP_PERIOD,
+    [KEY_KP_DIVIDE] = VTERM_KEY_KP_DIVIDE,
+    [KEY_KP_MULTIPLY] = VTERM_KEY_KP_MULT,
+    [KEY_KP_SUBTRACT] = VTERM_KEY_KP_MINUS,
+    [KEY_KP_ADD] = VTERM_KEY_KP_PLUS,
+    [KEY_KP_ENTER] = VTERM_KEY_KP_ENTER,
+    [KEY_KP_EQUAL] = VTERM_KEY_KP_EQUAL,
+};
+
+/* Convert uppercase Raylib key to lowercase vterm character key */
+static inline uint32_t to_lower(KeyboardKey key) { return key + 32; }
+
 typedef struct Terminal {
   char *grid;    /* The character grid that is maintained to print via raylib */
   Color *colors; /* The color grid */
@@ -146,51 +195,28 @@ static inline void update_vterm(Terminal *terminal) {
   int c;
 
   VTermModifier mod = VTERM_MOD_NONE;
+  if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) {
+    mod |= VTERM_MOD_CTRL;
+  }
+  if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
+    mod |= VTERM_MOD_SHIFT;
+  }
+  if (IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)) {
+    mod |= VTERM_MOD_ALT;
+  }
   while ((c = GetCharPressed()) > 0) {
-    mod = VTERM_MOD_NONE;
-
-    if (IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) {
-      mod |= VTERM_MOD_CTRL;
-    }
-    if (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT)) {
-      mod |= VTERM_MOD_SHIFT;
-    }
-    if (IsKeyDown(KEY_LEFT_ALT) || IsKeyDown(KEY_RIGHT_ALT)) {
-      mod |= VTERM_MOD_ALT;
-    }
 
     vterm_keyboard_unichar(terminal->term, c, mod);
   }
-  if (IsKeyPressed(KEY_ENTER)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_ENTER, mod);
+  KeyboardKey key;
+  while ((key = (KeyboardKey)GetKeyPressed()) != 0) {
+    if ((mod & VTERM_MOD_CTRL) && key >= KEY_A && key <= KEY_Z) {
+      vterm_keyboard_unichar(terminal->term, to_lower(key), mod);
+    } else if (key > 0 && key <= KEY_KP_EQUAL) {
+      vterm_keyboard_key(terminal->term, keymap[key], mod);
+    }
   }
-  if (IsKeyPressed(KEY_BACKSPACE)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_BACKSPACE, mod);
-  }
-  if (IsKeyPressed(KEY_ESCAPE)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_ESCAPE, mod);
-  }
-  if (IsKeyPressed(KEY_TAB)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_TAB, mod);
-  }
-  if (IsKeyPressed(KEY_PAGE_DOWN)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_PAGEDOWN, mod);
-  }
-  if (IsKeyPressed(KEY_PAGE_UP)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_PAGEUP, mod);
-  }
-  if (IsKeyPressed(KEY_UP)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_UP, mod);
-  }
-  if (IsKeyPressed(KEY_DOWN)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_DOWN, mod);
-  }
-  if (IsKeyPressed(KEY_RIGHT)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_RIGHT, mod);
-  }
-  if (IsKeyPressed(KEY_LEFT)) {
-    vterm_keyboard_key(terminal->term, VTERM_KEY_LEFT, mod);
-  }
+
   pump_vterm(terminal);
 }
 
