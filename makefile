@@ -48,7 +48,7 @@ dep:
 
 clean:
 	rm -rf box3d/build box3d/.fetchcontent-cache
-	rm a.out m ./include/*.a
+	rm a.out m ./include/*.a codeconquest.o
 	make -C raylib/src clean
 
 
