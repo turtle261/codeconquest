@@ -21,6 +21,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include <fcntl.h>
 #include <pty.h>
 #include <stdio.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vterm.h>
@@ -42,11 +43,13 @@ typedef struct Terminal {
   int fd; /* The forkpty file descriptor */
   pid_t pid;
   char buf[4096];
+  int fds[2]; /* socketpair: 0 is parent, 1 child */
 } Terminal;
 
+/* Forwards 2, but runs three program args -- third must be fd */
 static inline Terminal *init_terminal(const char *font_path,
                                       const char *program_path,
-                                      const char *program_arg) {
+                                      const char **program_arg) {
   Terminal *terminal = calloc(1, sizeof(Terminal));
   if (!terminal) {
     goto fail;
@@ -81,13 +84,25 @@ static inline Terminal *init_terminal(const char *font_path,
   }
 
   vterm_screen_reset(terminal->screen, 1); /* init screen to blank state */
+
+  if (socketpair(AF_UNIX, SOCK_STREAM, 0, terminal->fds) == -1) {
+    perror("socketpair");
+    exit(1);
+  }
+  fcntl(terminal->fds[0], F_SETFL, O_NONBLOCK);
+  fcntl(terminal->fds[1], F_SETFL, O_NONBLOCK);
+
   struct winsize terminal_size = {.ws_row = TERM_ROWS, .ws_col = TERM_COLUMNS};
+
   pid_t pid = forkpty(&terminal->fd, NULL, NULL, &terminal_size);
   if (pid < 0) { /*Ugh */
     goto fail;
   }
+  char fdstr[16] = {0};
+  sprintf(fdstr, "%d", terminal->fds[1]);
   /* If the current pid==0, then it's executing in the previously forked pty. */
-  if (pid == 0 && execl(program_path, program_arg, NULL) == -1) {
+  if (pid == 0 &&
+      execl(program_path, program_arg[0], program_arg[1], fdstr, NULL) == -1) {
     perror("execl");
     _exit(127); /* Exit with command not found error code if execl failed
                    because then that process wasn't swallowed by program_path */
@@ -197,6 +212,13 @@ static inline void update_grid(Terminal *terminal) {
       }
     }
   }
+}
+
+/* Merged update function including updating vterm then the grid based on the
+ * updated vterm; Can be drawn after.*/
+static inline void update_terminal(Terminal *terminal) {
+  update_vterm(terminal);
+  update_grid(terminal);
 }
 
 /* Draws the terminal centered on the screen with a 800x600 size */

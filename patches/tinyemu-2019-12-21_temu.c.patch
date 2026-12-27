@@ -1,8 +1,42 @@
-533a534,540
-> void hvc1_write(void *opaque, const uint8_t *buf, int len);
+533a534,549
 > 
+> int fd_passed_in_from_main;
 > /* Global variable consumed by patch code in riscv_machine */
-> CharacterDevice hvc1 = {.write_data = hvc1_write}; /* /dev/hvc1 in guest */	
 > 	
+> int hvc1_read(void *opaque, uint8_t *buf, int len) {
+>   ssize_t n = read(fd_passed_in_from_main, buf, len);
+>   return n > 0 ? n : 0;
+> }
 > 
+> 
+> void hvc1_write(void *opaque, const uint8_t *buf, int len) {
+>   write(fd_passed_in_from_main, buf, len);
+> }
+> 
+> CharacterDevice hvc1 = {.write_data = hvc1_write, .read_data = hvc1_read}; /* /dev/hvc1 in guest */	
+> 
+566a583,590
+>     /* Handle hvc1 */
+>     VIRTIODevice *hvc1_dev = hvc1.opaque;
+>     BOOL hvc1_ready = hvc1_dev && virtio_console_can_write_data(hvc1_dev);
+>     if (hvc1_ready) {
+>     	FD_SET(fd_passed_in_from_main, &rfds);
+>     	fd_max = max_int(fd_max, fd_passed_in_from_main);
+>   }
+> 
+591a616,626
+>     	if (hvc1_ready && FD_ISSET(fd_passed_in_from_main, &rfds)) {
+>       	uint8_t buf[128];
+> 	int len = virtio_console_get_write_len(hvc1_dev);
+>       	len = min_int(len, sizeof(buf));
+>       	if (len > 0) {
+>         len = hvc1.read_data(hvc1.opaque, buf, len);
+>         if (len > 0) {
+>         	virtio_console_write_data(hvc1_dev, buf, len);
+> 	}
+>       }
+>     }
+654a690,692
+>     
+>     fd_passed_in_from_main = strtoul(argv[2], NULL, 10);
 > 
