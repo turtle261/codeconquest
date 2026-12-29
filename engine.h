@@ -548,7 +548,6 @@ static inline void update_entities(World *world) {
 }
 
 static inline void step_ingame_computer_to_robot_actions(World *world) {
-
   /* Iterate through Computers */
   uint8_t len = world->num_computers;
   for (unsigned short i = 0; i < len; i++) {
@@ -556,9 +555,7 @@ static inline void step_ingame_computer_to_robot_actions(World *world) {
     if (!e) {
       continue;
     }
-    // char command_data[MAX_HVC1_LINE_SIZE + 1] = {0};
     Commands result = parse_command_lines(e->as.computer.vm->fds[0]);
-    // long command_size = read(e->as.computer.vm->fds[0], command_data, 128);
     for (uint8_t j = 0; j < result.len; ++j) {
       if (result.list_of_commands[j].kind != 0 &&
           world->robot_by_id[result.list_of_commands[j].robot_id]) {
