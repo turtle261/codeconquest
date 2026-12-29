@@ -408,34 +408,30 @@ static inline void step_robot(Entity *e, World *world) {
   }
 
   if (e->as.robot.query_kind) {
-    switch ((QueryKind)e->as.robot.query_kind) {
-    case QUERY_GET_POSITION: {
-      b3Vec3 pos = b3Body_GetPosition(e->body_id);
-      FILE *console =
-          file_from_fd(world->computers[e->owner]->as.computer.vm->fds[0]);
-      if (console) {
+    FILE *console =
+        file_from_fd(world->computers[e->owner]->as.computer.vm->fds[0]);
+    if (console) {
+      switch ((QueryKind)e->as.robot.query_kind) {
+      case QUERY_GET_POSITION: {
+        b3Vec3 pos = b3Body_GetPosition(e->body_id);
+
         fprintf(console, "Positions %hu: x: %f, y: %f, z: %f\n",
                 e->as.robot.robot_id, pos.x, pos.y,
                 pos.z); // Replace with write to shared file
-        fclose(console);
-      }
-      e->as.robot.query_kind = QUERY_NONE;
-    } break;
-    case QUERY_GET_VELOCITY: {
-      b3Vec3 vel = b3Body_GetLinearVelocity(e->body_id);
-      FILE *console =
-          file_from_fd(world->computers[e->owner]->as.computer.vm->fds[0]);
-      if (console) {
+      } break;
+      case QUERY_GET_VELOCITY: {
+        b3Vec3 vel = b3Body_GetLinearVelocity(e->body_id);
         fprintf(console, "Velocity %hu: x: %f, y: %f, z: %f\n",
                 e->as.robot.robot_id, vel.x, vel.y,
                 vel.z); // Replace with write to shared file
-        fclose(console);
+      } break;
+      default:
+        break;
       }
-      e->as.robot.query_kind = QUERY_NONE;
-    } break;
-    default:
-      break;
+      fclose(console);
     }
+
+    e->as.robot.query_kind = QUERY_NONE;
   }
   if (e->as.robot.order.kind) {
     switch ((OrderKind)e->as.robot.order.kind) {
