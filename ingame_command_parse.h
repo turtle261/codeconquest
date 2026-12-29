@@ -22,30 +22,6 @@ typedef struct Commands {
   uint8_t len; /* Number of commands */
 } Commands;
 
-#define STR_QUERY_GET_POSITION "POS"
-#define STR_QUERY_GET_VELOCITY "VEL"
-#define STR_ORDER_SET_VELOCITY "VEL"
-#define STR_ORDER_MOVE_TO "POS"
-
-inline unsigned short get_value_from_line(char *line, unsigned char lineidx,
-                                          unsigned char *finalidx) {
-  char value_word[32] = {0};
-  for (unsigned char i = 0; i < (32 - lineidx); ++i) {
-    if (line[i + lineidx] == ' ' || line[i + lineidx] == '\n' ||
-        line[i + lineidx] == '-') {
-      value_word[i] = '\0';
-      if (finalidx) { /* If finalidx is not a NULL pointer then set it to this
-                         value */
-        *finalidx = lineidx + (i - 1);
-      }
-      i = 32; // leave the for loop
-    } else {
-      value_word[i] = line[i + lineidx];
-    }
-  }
-  return (unsigned short)strtoull(value_word, NULL, 16);
-}
-
 static inline Commands parse_command_lines(int fd) {
   Commands retval = {0};
   int dupfd = dup(fd);
