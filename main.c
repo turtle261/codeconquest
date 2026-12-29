@@ -27,8 +27,7 @@ char *gameargv;
 int main(int argc, char **argv) {
 
   if (strncmp("temu", argv[0], 4) == 0) {
-    printf("Called as temu\n");
-    return temu_main(argc, argv);
+    return temu_main(argc, argv); /* For in-game terminal */
   }
   AssetDef BASEDEFS[MAX_UNIQUE_MODEL_SOURCES] = {
       {"assets/boulder1.glb", 2.0f, KIND_ROCK},

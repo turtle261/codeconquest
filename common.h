@@ -41,7 +41,7 @@ static inline b3Vec3 to_b3vec3(Vector3 v) { return (b3Vec3){v.x, v.y, v.z}; }
 #define RESOURCE_HUD_H 96
 #define RESOURCE_HUD_MARGIN 16
 #define MAX_COMPUTERS 32
-#define MAX_SHARED_FS_FILE_SIZE 128
+#define MAX_HVC1_LINE_SIZE 128
 
 /* Orders for KIND_ROBOT entities */
 typedef enum OrderKind {

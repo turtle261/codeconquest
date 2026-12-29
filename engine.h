@@ -534,24 +534,28 @@ static inline void step_ingame_computer_to_robot_actions(World *world) {
   uint8_t len = world->num_computers;
   for (unsigned short i = 0; i < len; i++) {
     Entity *e = world->computers[i];
-    char query_data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
-    char order_data[MAX_SHARED_FS_FILE_SIZE + 1] = {0};
-    long query_file_size = read(e->as.computer.vm->fds[0], query_data, 128);
-    long order_file_size = read(e->as.computer.vm->fds[0], order_data, 128);
-
-    if (query_file_size > 0) { /* Robot Query Logic goes here. */
-      /* If successful, delete the get file since we instantly return
-       * something to the query file*/
-
-      QueryCommand result = parse_file_query(query_data, 0);
-      if (result.kind != QUERY_NONE && world->robot_by_id[result.robot_id]) {
-        world->robot_by_id[result.robot_id]->as.robot.query_kind = result.kind;
-      }
+    if (!e) {
+      continue;
     }
-    if (order_file_size > 0) { /* Robot Order Logic goes here */
-      QueryCommand result = parse_file_query(order_data, 0);
-      if (result.kind != ORDER_NONE && world->robot_by_id[result.robot_id]) {
-        world->robot_by_id[result.robot_id]->as.robot.order.kind = result.kind;
+    // char command_data[MAX_HVC1_LINE_SIZE + 1] = {0};
+    Commands result = parse_command_lines(e->as.computer.vm->fds[0]);
+    // long command_size = read(e->as.computer.vm->fds[0], command_data, 128);
+    for (uint8_t j = 0; j < result.len; ++j) {
+      if (result.list_of_commands[j].kind != 0 &&
+          world->robot_by_id[result.list_of_commands[j].robot_id]) {
+        switch (result.list_of_commands[j].type) {
+        case 0:
+          world->robot_by_id[result.list_of_commands[j].robot_id]
+              ->as.robot.query_kind = result.list_of_commands[j].kind;
+          break;
+        case 1:
+          world->robot_by_id[result.list_of_commands[j].robot_id]
+              ->as.robot.order.kind = result.list_of_commands[j].kind;
+          world->robot_by_id[result.list_of_commands[j].robot_id]
+              ->as.robot.order.set_data =
+              result.list_of_commands[j].order_set_data;
+          break;
+        }
       }
     }
   }
@@ -692,7 +696,6 @@ static inline void selection_hud(World *world) {
     draw_grid(world->selected->as.computer.vm);
     break;
   case KIND_ROBOT:
-    world->selected->as.robot.query_kind = QUERY_GET_POSITION;
     break;
 
   default:
