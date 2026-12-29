@@ -74,3 +74,16 @@ static inline Commands parse_command_lines(int fd) {
   fclose(console);
   return retval;
 }
+
+static inline FILE *file_from_fd(int fd) {
+  int dupfd = dup(fd);
+  if (dupfd < 0) {
+    return NULL;
+  }
+  FILE *console = fdopen(dupfd, "w");
+  if (!console) {
+    close(dupfd);
+    return NULL;
+  }
+  return console;
+}

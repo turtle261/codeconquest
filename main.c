@@ -43,24 +43,24 @@ int main(int argc, char **argv) {
   gameargv = argv[0];
 
   for (unsigned i = 0; i < 8; i++) {
-    create_entity(world, 0, (b3Vec3){0.0f + (i * 4), 2.0f, 0.0f});
+    create_entity(world, 0, (b3Vec3){0.0f + (i * 4), 2.0f, 0.0f}, 0);
   }
   for (unsigned i = 8; i < 16; i++) {
-    create_entity(world, 1, (b3Vec3){0.0f + (i * 8), 2.0f, 8.0f});
+    create_entity(world, 1, (b3Vec3){0.0f + (i * 8), 2.0f, 8.0f}, 0);
   }
   for (unsigned i = 16; i < 24; i++) {
-    create_entity(world, 2, (b3Vec3){0.0f + (i * 8), 16.0f, 16.0f});
+    create_entity(world, 2, (b3Vec3){0.0f + (i * 8), 16.0f, 16.0f}, 0);
   }
   for (unsigned i = 24; i < 32; i++) {
-    create_entity(world, 3, (b3Vec3){0.0f + (i * 8), 16.0f, 4.0f});
+    create_entity(world, 3, (b3Vec3){0.0f + (i * 8), 16.0f, 4.0f}, 0);
   }
   for (unsigned i = 32; i < 40; i++) {
-    create_entity(world, 4, (b3Vec3){0.0f + (i * 8), 16.0f, 2.0f});
+    create_entity(world, 4, (b3Vec3){0.0f + (i * 8), 16.0f, 2.0f}, 0);
   }
-  create_entity(world, 5, (b3Vec3){-20.0f, 10.0f, 0.0f});
-  create_entity(world, 6, (b3Vec3){20.0f, 10.0f, -10.0f});
-  create_entity(world, 7, (b3Vec3){-20.0f, 10.0f, -15.0f});
-  create_entity(world, 7, (b3Vec3){-20.0f, 20.0f, -15.0f});
+  create_entity(world, 5, (b3Vec3){-20.0f, 10.0f, 0.0f}, 1);
+  create_entity(world, 6, (b3Vec3){20.0f, 10.0f, -10.0f}, 2);
+  create_entity(world, 7, (b3Vec3){-20.0f, 10.0f, -15.0f}, 1);
+  create_entity(world, 7, (b3Vec3){-20.0f, 20.0f, -15.0f}, 1);
   SetExitKey(KEY_NULL);
 
   while (want_window_open()) {

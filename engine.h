@@ -23,6 +23,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "camera.h"
 #include "common.h"
 #include "ingame_command_parse.h"
+#include <unistd.h>
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-result"
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -181,7 +182,7 @@ typedef struct World {
   uint64_t seed;
   Entity *selected;
   Entity *computers[MAX_COMPUTERS];
-  uint8_t num_computers;
+  uint8_t num_computers; /* Also number of alive players */
   Entity *robot_by_id[65536];
 } World;
 
@@ -221,8 +222,6 @@ static inline void init_entity_specialties(Entity *e) {
   case KIND_ROBOT: {
     static unsigned tmprobotids = 0;
     e->as.robot.robot_kind = KIND_ROVER;
-    e->as.robot.order.kind = ORDER_SET_VELOCITY;
-    e->as.robot.order.set_data = (b3Vec3){100.0f, 0.0f, 10.0f};
     e->as.robot.health = 65535;
     e->as.robot.network_id = e->owner;
     e->as.robot.robot_id = ++tmprobotids;
@@ -336,15 +335,20 @@ static inline void delete_world(World *this) {
 /* Create an entity, register it's physics, to be passed to draw_entities
  * for rendering */
 static inline void create_entity(World *world, uint8_t entity_id,
-                                 b3Vec3 position) {
-  if (world->entity_definitions[entity_id].kind == KIND_COMPUTER &&
-      world->num_computers == MAX_COMPUTERS) {
-    return; /* Don't make a new computer if limit is hit */
+                                 b3Vec3 position, uint8_t owner) {
+  if (owner >= MAX_COMPUTERS ||
+      (world->entity_definitions[entity_id].kind == KIND_COMPUTER &&
+       (world->num_computers == MAX_COMPUTERS || world->computers[owner]))) {
+    return; /* Don't make a new computer if limit is hit or if owner has one
+               already */
   }
   Entity *retval = calloc(1, sizeof(Entity));
+  if (!retval) {
+    return;
+  }
   retval->def = &world->entity_definitions[entity_id];
-  retval->owner = 1; // stub. TODO: Fix
   init_entity_specialties(retval);
+  retval->owner = owner;
   b3BodyDef bodyDef = b3DefaultBodyDef();
   bodyDef.type = b3_dynamicBody;
   bodyDef.position = position;
@@ -360,7 +364,9 @@ static inline void create_entity(World *world, uint8_t entity_id,
   world->array_of_entities[world->num_entities++] = retval;
   switch ((EntityKind)retval->def->kind) {
   case KIND_COMPUTER:
-    world->computers[world->num_computers++] = retval;
+    world->computers[retval->owner] =
+        retval; /* Users computer will exist at its number index in list */
+    world->num_computers++;
     break;
   case KIND_ROBOT:
     world->robot_by_id[retval->as.robot.robot_id] = retval;
@@ -391,7 +397,7 @@ static inline void draw_entities(World *world) {
   }
 }
 
-static inline void step_robot(Entity *e) {
+static inline void step_robot(Entity *e, World *world) {
   if (e->as.robot.health == 0) {
     e->dead = 1;
     return;
@@ -400,16 +406,33 @@ static inline void step_robot(Entity *e) {
       e->as.robot.order.kind == ORDER_NONE) {
     return;
   }
+
   if (e->as.robot.query_kind) {
     switch ((QueryKind)e->as.robot.query_kind) {
     case QUERY_GET_POSITION: {
       b3Vec3 pos = b3Body_GetPosition(e->body_id);
-      printf("Positions: %f, %f, %f\n", pos.x, pos.y,
-             pos.z); // Replace with write to shared file
+      FILE *console =
+          file_from_fd(world->computers[e->owner]->as.computer.vm->fds[0]);
+      if (console) {
+        fprintf(console, "Positions %hu: x: %f, y: %f, z: %f\n",
+                e->as.robot.robot_id, pos.x, pos.y,
+                pos.z); // Replace with write to shared file
+        fclose(console);
+      }
       e->as.robot.query_kind = QUERY_NONE;
     } break;
-    case QUERY_GET_VELOCITY:
-      break;
+    case QUERY_GET_VELOCITY: {
+      b3Vec3 vel = b3Body_GetLinearVelocity(e->body_id);
+      FILE *console =
+          file_from_fd(world->computers[e->owner]->as.computer.vm->fds[0]);
+      if (console) {
+        fprintf(console, "Velocity %hu: x: %f, y: %f, z: %f\n",
+                e->as.robot.robot_id, vel.x, vel.y,
+                vel.z); // Replace with write to shared file
+        fclose(console);
+      }
+      e->as.robot.query_kind = QUERY_NONE;
+    } break;
     default:
       break;
     }
@@ -478,7 +501,7 @@ static inline void update_entities(World *world) {
       pump_vterm(e->as.computer.vm);
       break;
     case KIND_ROBOT:
-      step_robot(e);
+      step_robot(e, world);
       break;
     default:
       break;
@@ -692,8 +715,10 @@ static inline void selection_hud(World *world) {
   case KIND_OIL:
     break;
   case KIND_COMPUTER:
-    update_grid(world->selected->as.computer.vm);
-    draw_grid(world->selected->as.computer.vm);
+    if (selected->owner == 1) {
+      update_grid(world->selected->as.computer.vm);
+      draw_grid(world->selected->as.computer.vm);
+    }
     break;
   case KIND_ROBOT:
     break;
