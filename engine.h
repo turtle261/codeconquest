@@ -413,7 +413,11 @@ static inline bool handle_robot_lookaround(b3ShapeId shapeid, void *context) {
   for (unsigned i = 0; i < lol->world->num_entities; ++i) {
     if (B3_ID_EQUALS((entity = lol->world->array_of_entities[i])->shape_id,
                      shapeid)) {
-      break;
+      if (!(B3_ID_EQUALS(entity->body_id, lol->world->ground_id))) {
+        break;
+      } else {
+        return true; /* The ground... */
+      }
     }
   }
   if (!entity) {
@@ -578,18 +582,8 @@ static inline void update_entities(World *world) {
       { /* Entity Type Specific Cleanup */
         switch ((EntityKind)e->def->kind) {
         case KIND_COMPUTER:
-          for (uint8_t j = 0; j < world->num_computers; ++j) {
-            if (e == world->computers[j]) {
-              world->computers[j] =
-                  world->computers[--world->num_computers]; // Overwrite it
-                                                            // with the last
-                                                            // computer in list
-              world->computers[world->num_computers] =
-                  NULL; // Remove the duplicate.
-            }
-          }
+          world->computers[world->num_computers] = NULL; // Remove computer
           free_terminal(e->as.computer.vm);
-
           break;
         case KIND_ROBOT:
           world->robot_by_id[e->as.robot.robot_id] = NULL;
@@ -615,7 +609,7 @@ static inline void update_entities(World *world) {
 
 static inline void step_ingame_computer_to_robot_actions(World *world) {
   /* Iterate through Computers */
-  uint8_t len = world->num_computers;
+  uint8_t len = MAX_COMPUTERS;
   for (unsigned short i = 0; i < len; i++) {
     Entity *e = world->computers[i];
     if (!e) {
