@@ -98,7 +98,7 @@ typedef enum EntityKind {
   KIND_GENERATOR,
   KIND_ROBOT
 } EntityKind;
-const char *entity_kind_names[] = {
+static const char *entity_kind_names[] = {
     "Prop",     "Rock",     "Metal Ore", "Silicon Deposit", "Oil Field",
     "Building", "Computer", "Radio",     "Generator",       "Robot"};
 
@@ -122,12 +122,31 @@ typedef enum RobotKind {
   KIND_DRONE,
   ROBOT_KIND_COUNT,
 } RobotKind;
-const char *robot_kind_names[] = {"Rover", "Drone", ""};
+static const char *robot_kind_names[] = {"Rover", "Drone", ""};
 
 static const float ROBOT_TOP_SPEED[ROBOT_KIND_COUNT] = {
     [KIND_ROVER] = 0.015f,
     [KIND_DRONE] = 0.03f,
 };
+
+static const unsigned short ROBOT_RESOURCE_CAPACITY[] = {[KIND_ROVER] = 32768,
+                                                         [KIND_DRONE] = 8192};
+
+struct robot_resources {
+  uint16_t resource_stone;
+  uint16_t resource_metal;
+  uint16_t resource_silicon;
+  uint16_t resource_oil;
+};
+static inline uint16_t sum_robot_inventory(struct robot_resources r) {
+  return r.resource_metal + r.resource_oil + r.resource_silicon +
+         r.resource_stone;
+}
+
+typedef enum BuildingKind {
+  BUILDING_KIND_WAREHOUSE,
+  BUILDING_KIND_STRUCTURE
+} BuildingKind;
 
 /* Give a b3Vec3 and speed multiplier based on the type of robot. Returns a
  * valid speed */
@@ -149,6 +168,7 @@ typedef struct Entity {
     struct {
       float timer;
       uint8_t state;
+      uint8_t kind;
       uint16_t health;
     } building;
     struct {
@@ -162,11 +182,23 @@ typedef struct Entity {
       uint8_t robot_kind : 4;
       uint8_t query_kind : 4;
       Order order;
+      struct robot_resources inventory;
     } robot;
   } as;
   uint8_t dead : 1;
   uint8_t owner : 3; // 0 is no player; 1..7=players; 1 = main player;
 } Entity;
+
+struct player_resources {
+  uint32_t resource_metal;
+  uint32_t resource_stone;
+  uint32_t resource_silicon;
+  uint32_t resource_oil;
+};
+
+typedef struct Player {
+  struct player_resources resources;
+} Player;
 
 typedef struct World {
   /* Physics Componenents*/
@@ -189,6 +221,7 @@ typedef struct World {
   Entity *computers[MAX_COMPUTERS];
   uint8_t num_computers; /* Also number of alive players */
   Entity *robot_by_id[65536];
+  Player players[MAX_COMPUTERS];
 } World;
 
 static inline void init_entity_specialties(Entity *e) {
@@ -213,6 +246,7 @@ static inline void init_entity_specialties(Entity *e) {
     break;
   case KIND_BUILDING:
     e->as.building.health = 65535;
+    e->as.building.kind = BUILDING_KIND_WAREHOUSE;
     break;
   case KIND_COMPUTER: {
     extern char *gameargv;
@@ -402,24 +436,77 @@ static inline void draw_entities(World *world) {
   }
 }
 
+#define DNT1                                                                   \
+  if (++val >= inv) {                                                          \
+    return false;                                                              \
+  }
+
+static inline bool harvest_resource(b3ShapeId shapeid, void *context) {
+  struct combinedtmp {
+    World *world;
+    Entity *robot;
+  };
+
+  struct combinedtmp *lol = context;
+  if ((B3_ID_EQUALS(b3Shape_GetBody(shapeid), lol->world->ground_id)) ||
+      B3_ID_EQUALS(shapeid, lol->robot->shape_id)) {
+    return true; /* The ground or self... */
+  }
+
+  Entity *entity = b3Body_GetUserData(b3Shape_GetBody(shapeid));
+
+  if (!(entity->def->kind == KIND_ROCK || entity->def->kind == KIND_METAL ||
+        entity->def->kind == KIND_SILICON || entity->def->kind == KIND_OIL)) {
+    return false;
+  }
+  uint16_t inv = 0;
+  if ((inv = sum_robot_inventory(lol->robot->as.robot.inventory)) <
+      ROBOT_RESOURCE_CAPACITY[lol->robot->as.robot.robot_kind]) {
+    inv = ROBOT_RESOURCE_CAPACITY[lol->robot->as.robot.robot_kind] - inv;
+    if (entity->def->kind == KIND_OIL) {
+      if (entity->as.resource_oil.oil) {
+        entity->as.resource_oil.oil--;
+        lol->robot->as.robot.inventory.resource_oil++;
+      }
+    } else {
+      unsigned char val = 0;
+      if (entity->as.resource_mineral.stone) {
+        entity->as.resource_mineral.stone--;
+        lol->robot->as.robot.inventory.resource_stone++;
+        DNT1;
+      }
+
+      if (entity->as.resource_mineral.metal) {
+        entity->as.resource_mineral.metal--;
+        lol->robot->as.robot.inventory.resource_metal++;
+        DNT1;
+      }
+      if (entity->as.resource_mineral.silicon) {
+        entity->as.resource_mineral.silicon--;
+        lol->robot->as.robot.inventory.resource_silicon++;
+        DNT1;
+      }
+    }
+  } else {
+    lol->robot->as.robot.order.kind =
+        ORDER_NONE; /* Done harvesting when inv full */
+    return false;
+  }
+  return false;
+}
 static inline bool handle_robot_lookaround(b3ShapeId shapeid, void *context) {
-  Entity *entity = NULL;
   struct combinedtmp {
     World *world;
     FILE *console;
     unsigned short robot_id;
   };
   struct combinedtmp *lol = context;
-  for (unsigned i = 0; i < lol->world->num_entities; ++i) {
-    if (B3_ID_EQUALS((entity = lol->world->array_of_entities[i])->shape_id,
-                     shapeid)) {
-      if (!(B3_ID_EQUALS(entity->body_id, lol->world->ground_id))) {
-        break;
-      } else {
-        return true; /* The ground... */
-      }
-    }
+  if ((B3_ID_EQUALS(b3Shape_GetBody(shapeid), lol->world->ground_id))) {
+    return true; /* The ground... */
   }
+
+  Entity *entity = b3Body_GetUserData(b3Shape_GetBody(shapeid));
+
   if (!entity) {
     return true;
   }
@@ -479,6 +566,14 @@ static inline void step_robot(Entity *e, World *world) {
                             b3DefaultQueryFilter(), handle_robot_lookaround,
                             &new);
       } break;
+      case QUERY_GET_INVENTORY:
+        fprintf(console,
+                "%hu INV: Stone: %hu, Metal: %hu, Silicon: %hu, Oil: %hu\n",
+                e->as.robot.robot_id, e->as.robot.inventory.resource_stone,
+                e->as.robot.inventory.resource_metal,
+                e->as.robot.inventory.resource_silicon,
+                e->as.robot.inventory.resource_oil);
+        break;
       default:
         break;
       }
@@ -517,10 +612,90 @@ static inline void step_robot(Entity *e, World *world) {
         e->as.robot.order.kind = ORDER_NONE;
       }
     } break;
+    case ORDER_HARVEST_RESOURCE: {
+      b3Vec3 pos = b3Body_GetPosition(e->body_id);
+      b3Vec3 diff = {e->as.robot.order.set_data.x - pos.x,
+                     e->as.robot.order.set_data.y - pos.y,
+                     e->as.robot.order.set_data.z - pos.z};
+      if (sqrtf(diff.x * diff.x + diff.y * diff.y + diff.z * diff.z) > 20.0f) {
+        e->as.robot.order.kind = 0;
+      } else {
+        b3AABB region_around_resource =
+            b3MakeAABB(&e->as.robot.order.set_data, 1, 1.0f);
+        struct combinedtmp {
+          World *world;
+          Entity *robot;
+        };
+        struct combinedtmp val = {world, e};
+        b3World_OverlapAABB(world->world_id, region_around_resource,
+                            b3DefaultQueryFilter(), harvest_resource, &val);
+      }
+    } break;
 
     default:
       break;
     }
+  }
+}
+
+bool robot_near_building(b3ShapeId shapeid, void *context) {
+  struct context {
+    Entity *e;
+    World *world;
+  };
+  struct context *lol = context;
+  if ((B3_ID_EQUALS(b3Shape_GetBody(shapeid), lol->world->ground_id)) ||
+      B3_ID_EQUALS(shapeid, lol->e->shape_id)) {
+    return true; /* The ground or self... */
+  }
+  Entity *e = b3Body_GetUserData(b3Shape_GetBody(shapeid));
+
+  if (!e) {
+    return true;
+  }
+
+  /* If warehouse owner matches robot owner */
+  if (e->def->kind == KIND_ROBOT && lol->e->owner == e->owner) {
+    if (e->as.robot.inventory.resource_metal) {
+      lol->world->players[e->owner].resources.resource_metal +=
+          e->as.robot.inventory.resource_metal;
+      e->as.robot.inventory.resource_metal = 0;
+    }
+    if (e->as.robot.inventory.resource_stone) {
+      lol->world->players[e->owner].resources.resource_stone +=
+          e->as.robot.inventory.resource_stone;
+      e->as.robot.inventory.resource_stone = 0;
+    }
+    if (e->as.robot.inventory.resource_silicon) {
+      lol->world->players[e->owner].resources.resource_silicon +=
+          e->as.robot.inventory.resource_silicon;
+      e->as.robot.inventory.resource_silicon = 0;
+    }
+    if (e->as.robot.inventory.resource_oil) {
+      lol->world->players[e->owner].resources.resource_oil +=
+          e->as.robot.inventory.resource_oil;
+      e->as.robot.inventory.resource_oil = 0;
+    }
+  }
+  return true;
+}
+
+static inline void update_building(Entity *e, World *world) {
+  switch ((BuildingKind)e->as.building.kind) {
+  case BUILDING_KIND_WAREHOUSE:
+
+    b3Vec3 pos = b3Body_GetPosition(e->body_id);
+    b3AABB region_around_warehouse = b3MakeAABB(&pos, 1, 10.0f);
+    struct context {
+      Entity *e;
+      World *world;
+    };
+    struct context val = {e, world};
+    b3World_OverlapAABB(world->world_id, region_around_warehouse,
+                        b3DefaultQueryFilter(), robot_near_building, &val);
+    break;
+  case BUILDING_KIND_STRUCTURE:
+    break;
   }
 }
 
@@ -561,6 +736,7 @@ static inline void update_entities(World *world) {
       if (e->as.building.health == 0) {
         e->dead = 1;
       }
+      update_building(e, world);
       break;
     case KIND_COMPUTER:
       /* Update the vterm buffer so when the user returns it is accurate */
@@ -689,24 +865,6 @@ static inline void pick_entity(World *world) {
 
 /* Specialized Entity types */
 
-/* Resource Entities like Rocks and Oil Deposits, which contain resources */
-
-struct player_resources {
-  uint32_t resource_metal;
-  uint32_t resource_stone;
-  uint32_t resource_silicon;
-  uint32_t resource_oil;
-};
-typedef struct Player {
-  struct player_resources resources;
-  uint8_t dead : 1;
-} Player;
-
-typedef struct hud {
-  Player player;
-  World *world;
-} hud;
-
 static inline void resource_select(const char *title, uint16_t stone,
                                    uint16_t metal, uint16_t silicon,
                                    const unsigned short width,
@@ -720,8 +878,7 @@ static inline void resource_select(const char *title, uint16_t stone,
   groupbox.height -= 24;
   groupbox.width -= 16;
   groupbox.x += 8;
-  DrawRectangleRec(groupbox,
-                   Fade(RAYWHITE, 0.95f)); /* optional, for readability */
+  DrawRectangleRec(groupbox, Fade(RAYWHITE, 0.95f));
   groupbox.y -= 12;
   groupbox.height += 24;
   groupbox.width += 16;
@@ -734,8 +891,76 @@ static inline void resource_select(const char *title, uint16_t stone,
   GuiTextBox((Rectangle){x, groupbox.y + 60, w, 24},
              (char *)TextFormat("Silicon: %u", silicon), 256, 0);
 }
+static inline void robot_select(const char *title, uint16_t stone,
+                                uint16_t metal, uint16_t silicon, uint16_t oil,
+                                uint16_t max_capacity,
+                                const unsigned short width,
+                                const unsigned short height) {
+  Rectangle groupbox =
+      (Rectangle){GetScreenWidth() - RESOURCE_HUD_W - RESOURCE_HUD_MARGIN,
+                  GetScreenHeight() - RESOURCE_HUD_H - 48 - RESOURCE_HUD_MARGIN,
+                  RESOURCE_HUD_W, RESOURCE_HUD_H + 48};
+  float x = groupbox.x + 8, w = groupbox.width - 16;
+  groupbox.y += 12;
+  groupbox.height -= 24;
+  groupbox.width -= 16;
+  groupbox.x += 8;
+  DrawRectangleRec(groupbox, Fade(RAYWHITE, 0.95f));
+  groupbox.y -= 12;
+  groupbox.height += 24;
+  groupbox.width += 16;
+  groupbox.x -= 8;
+  GuiGroupBox(groupbox, title);
+  GuiTextBox((Rectangle){x, groupbox.y + 12, w, 24},
+             (char *)TextFormat("Stone: %hu", stone), 256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 36, w, 24},
+             (char *)TextFormat("Metal: %hu", metal), 256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 60, w, 24},
+             (char *)TextFormat("Silicon: %hu", silicon), 256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 84, w, 24},
+             (char *)TextFormat("Oil: %hu", oil), 256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 108, w, 24},
+             (char *)TextFormat("Capacity: %hu/%hu",
+                                sum_robot_inventory((struct robot_resources){
+                                    stone, metal, silicon, oil}),
+                                max_capacity),
+             256, 0);
+}
+static inline void player_hud(World *world) {
+  Rectangle groupbox = (Rectangle){RESOURCE_HUD_W - RESOURCE_HUD_MARGIN,
+                                   RESOURCE_HUD_H - 48 - RESOURCE_HUD_MARGIN,
+                                   RESOURCE_HUD_W, RESOURCE_HUD_H + 48};
+  float x = groupbox.x + 8, w = groupbox.width - 16;
+  groupbox.y += 12;
+  groupbox.height -= 24;
+  groupbox.width -= 16;
+  groupbox.x += 8;
+  DrawRectangleRec(groupbox, Fade(RAYWHITE, 0.95f));
+  groupbox.y -= 12;
+  groupbox.height += 24;
+  groupbox.width += 16;
+  groupbox.x -= 8;
+  GuiGroupBox(groupbox, "Player Info:");
+  GuiTextBox((Rectangle){x, groupbox.y + 12, w, 24},
+             (char *)TextFormat("Stone: %u",
+                                world->players[1].resources.resource_stone),
+             256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 36, w, 24},
+             (char *)TextFormat("Metal: %u",
+                                world->players[1].resources.resource_metal),
+             256, 0);
+  GuiTextBox((Rectangle){x, groupbox.y + 60, w, 24},
+             (char *)TextFormat("Silicon: %u",
+                                world->players[1].resources.resource_silicon),
+             256, 0);
+  GuiTextBox(
+      (Rectangle){x, groupbox.y + 84, w, 24},
+      (char *)TextFormat("Oil: %u", world->players[1].resources.resource_oil),
+      256, 0);
+}
 
 static inline void selection_hud(World *world) {
+  player_hud(world);
   if (!world->selected) {
     return;
   }
@@ -774,6 +999,19 @@ static inline void selection_hud(World *world) {
     }
     break;
   case KIND_ROBOT:
+    char name[32] = {0};
+    strncpy(name, entity_kind_names[selected->def->kind],
+            strlen(entity_kind_names[selected->def->kind]));
+    strncpy(&name[strlen(entity_kind_names[selected->def->kind])],
+            robot_kind_names[selected->as.robot.robot_kind],
+            strlen(robot_kind_names[selected->as.robot.robot_kind]));
+    robot_select(name, selected->as.robot.inventory.resource_stone,
+                 selected->as.robot.inventory.resource_metal,
+                 selected->as.robot.inventory.resource_silicon,
+                 selected->as.robot.inventory.resource_oil,
+                 ROBOT_RESOURCE_CAPACITY[selected->as.robot.robot_kind], width,
+                 height);
+
     break;
 
   default:

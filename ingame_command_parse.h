@@ -57,6 +57,13 @@ static inline Commands parse_command_lines(int fd) {
                       .type = 1,
                       .kind = ORDER_MOVE_TO,
                       .order_set_data = dat};
+      } else if (sscanf(buf, " !HAR %hu ( %f , %f , %f ) ", &id, &dat.x, &dat.y,
+                        &dat.z) == 4) {
+        retval.list_of_commands[retval.len++] =
+            (Command){.robot_id = id,
+                      .type = 1,
+                      .kind = ORDER_HARVEST_RESOURCE,
+                      .order_set_data = dat};
       }
 
     } else if (buf[0] == '?') {
@@ -70,6 +77,9 @@ static inline Commands parse_command_lines(int fd) {
       } else if (sscanf(buf, "?SEE %hu ", &id) == 1) {
         retval.list_of_commands[retval.len++] =
             (Command){.type = 0, .kind = QUERY_LOOK_AROUND, .robot_id = id};
+      } else if (sscanf(buf, "?INV %hu ", &id) == 1) {
+        retval.list_of_commands[retval.len++] =
+            (Command){.type = 0, .kind = QUERY_GET_INVENTORY, .robot_id = id};
       }
     }
   }

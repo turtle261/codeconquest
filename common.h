@@ -49,13 +49,15 @@ typedef enum OrderKind {
   ORDER_MOVE_TO,      // Move to coordinates
   ORDER_SET_VELOCITY, // 3D vector relative to current position. FLT_MAX means
                       // maximum speed.
+  ORDER_HARVEST_RESOURCE
 } OrderKind;
 /* Orders for KIND_ROBOT entities */
 typedef enum QueryKind {
   QUERY_NONE = 0,
   QUERY_GET_VELOCITY,
   QUERY_GET_POSITION,
-  QUERY_LOOK_AROUND
+  QUERY_LOOK_AROUND,
+  QUERY_GET_INVENTORY
 } QueryKind;
 
 typedef struct Order {

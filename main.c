@@ -36,9 +36,9 @@ int main(int argc, char **argv) {
       {"assets/boulder4.glb", 2.0f, KIND_METAL},
       {"assets/bigboulder.glb", 3.0f, KIND_SILICON},
       {"assets/computer.glb", 4.0f, KIND_COMPUTER},
-      {"assets/radio.glb", 3.0f, KIND_COMPUTER},
-      {"assets/warehouse.glb", 5.0f, KIND_ROBOT},
-      {"assets/generator.glb", 3.0f, KIND_COMPUTER}};
+      {"assets/radio.glb", 3.0f, KIND_BUILDING},
+      {"assets/warehouse.glb", 5.0f, KIND_BUILDING},
+      {"assets/generator.glb", 3.0f, KIND_ROBOT}};
   World *world = create_world(60, 1920, 1080, "hello world", BASEDEFS, 9);
   gameargv = argv[0];
 
@@ -58,9 +58,10 @@ int main(int argc, char **argv) {
     create_entity(world, 4, (b3Vec3){0.0f + (i * 8), 16.0f, 2.0f}, 0);
   }
   create_entity(world, 5, (b3Vec3){-20.0f, 10.0f, 0.0f}, 1);
-  create_entity(world, 6, (b3Vec3){20.0f, 10.0f, -10.0f}, 2);
+  create_entity(world, 6, (b3Vec3){20.0f, 10.0f, -10.0f}, 1);
   create_entity(world, 7, (b3Vec3){-20.0f, 10.0f, -15.0f}, 1);
   create_entity(world, 7, (b3Vec3){-20.0f, 20.0f, -15.0f}, 1);
+  create_entity(world, 8, (b3Vec3){0.0f, 20.0f, 2.0f}, 1);
   SetExitKey(KEY_NULL);
 
   while (want_window_open()) {
