@@ -998,7 +998,7 @@ static inline void selection_hud(World *world) {
       draw_grid(world->selected->as.computer.vm);
     }
     break;
-  case KIND_ROBOT:
+  case KIND_ROBOT: {
     char name[32] = {0};
     strncpy(name, entity_kind_names[selected->def->kind],
             strlen(entity_kind_names[selected->def->kind]));
@@ -1011,8 +1011,7 @@ static inline void selection_hud(World *world) {
                  selected->as.robot.inventory.resource_oil,
                  ROBOT_RESOURCE_CAPACITY[selected->as.robot.robot_kind], width,
                  height);
-
-    break;
+  } break;
 
   default:
     break;
