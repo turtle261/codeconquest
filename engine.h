@@ -19,6 +19,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #pragma once
 #include "box3d/include/box3d/box3d.h"
 
+#include "box3d/include/box3d/math_functions.h"
 #include "box3d/include/box3d/types.h"
 #include "camera.h"
 #include "common.h"
@@ -97,6 +98,9 @@ typedef enum EntityKind {
   KIND_GENERATOR,
   KIND_ROBOT
 } EntityKind;
+const char *entity_kind_names[] = {
+    "Prop",     "Rock",     "Metal Ore", "Silicon Deposit", "Oil Field",
+    "Building", "Computer", "Radio",     "Generator",       "Robot"};
 
 typedef struct Entity Entity;
 
@@ -118,6 +122,7 @@ typedef enum RobotKind {
   KIND_DRONE,
   ROBOT_KIND_COUNT,
 } RobotKind;
+const char *robot_kind_names[] = {"Rover", "Drone", ""};
 
 static const float ROBOT_TOP_SPEED[ROBOT_KIND_COUNT] = {
     [KIND_ROVER] = 0.015f,
@@ -397,6 +402,37 @@ static inline void draw_entities(World *world) {
   }
 }
 
+static inline bool handle_robot_lookaround(b3ShapeId shapeid, void *context) {
+  Entity *entity = NULL;
+  struct combinedtmp {
+    World *world;
+    FILE *console;
+    unsigned short robot_id;
+  };
+  struct combinedtmp *lol = context;
+  for (unsigned i = 0; i < lol->world->num_entities; ++i) {
+    if (B3_ID_EQUALS((entity = lol->world->array_of_entities[i])->shape_id,
+                     shapeid)) {
+      break;
+    }
+  }
+  if (!entity) {
+    return true;
+  }
+  char name[32] = {0};
+  strncpy(name, entity_kind_names[entity->def->kind],
+          strlen(entity_kind_names[entity->def->kind]));
+  if (entity->def->kind == KIND_ROBOT) {
+    strncpy(&name[strlen(entity_kind_names[entity->def->kind])],
+            robot_kind_names[entity->as.robot.robot_kind],
+            strlen(robot_kind_names[entity->as.robot.robot_kind]));
+  }
+  b3Vec3 pos = b3Body_GetPosition(entity->body_id);
+  fprintf(lol->console, "%hu SEE: %s @ (%f,%f,%f)\n", lol->robot_id, name,
+          pos.x, pos.y, pos.z);
+
+  return true;
+}
 static inline void step_robot(Entity *e, World *world) {
   if (e->as.robot.health == 0) {
     e->dead = 1;
@@ -415,15 +451,29 @@ static inline void step_robot(Entity *e, World *world) {
       case QUERY_GET_POSITION: {
         b3Vec3 pos = b3Body_GetPosition(e->body_id);
 
-        fprintf(console, "Positions %hu: x: %f, y: %f, z: %f\n",
-                e->as.robot.robot_id, pos.x, pos.y,
+        fprintf(console, "%hu POS: x: %f, y: %f, z: %f\n", e->as.robot.robot_id,
+                pos.x, pos.y,
                 pos.z); // Replace with write to shared file
       } break;
       case QUERY_GET_VELOCITY: {
         b3Vec3 vel = b3Body_GetLinearVelocity(e->body_id);
-        fprintf(console, "Velocity %hu: x: %f, y: %f, z: %f\n",
-                e->as.robot.robot_id, vel.x, vel.y,
+        fprintf(console, "%hu VEL: x: %f, y: %f, z: %f\n", e->as.robot.robot_id,
+                vel.x, vel.y,
                 vel.z); // Replace with write to shared file
+      } break;
+      case QUERY_LOOK_AROUND: {
+        b3Vec3 pos = b3Body_GetPosition(e->body_id);
+        b3AABB region_around_robot = b3MakeAABB(&pos, 1, 120.0f);
+        struct combinedtmp {
+          World *world;
+          FILE *console;
+          unsigned short robot_id;
+        };
+        struct combinedtmp new = {world, console, e->as.robot.robot_id};
+
+        b3World_OverlapAABB(world->world_id, region_around_robot,
+                            b3DefaultQueryFilter(), handle_robot_lookaround,
+                            &new);
       } break;
       default:
         break;
@@ -445,8 +495,24 @@ static inline void step_robot(Entity *e, World *world) {
       }
       b3Body_SetLinearVelocity(e->body_id, val);
     } break;
-    case ORDER_MOVE_TO:
-      break;
+    case ORDER_MOVE_TO: {
+
+      b3Vec3 pos = b3Body_GetPosition(e->body_id);
+      b3Vec3 diff = {e->as.robot.order.set_data.x - pos.x,
+                     e->as.robot.order.set_data.y - pos.y,
+                     e->as.robot.order.set_data.z - pos.z};
+
+      float dist3d = sqrtf(diff.x * diff.x + diff.y * diff.y + diff.z * diff.z);
+      float dist2d = sqrtf(diff.x * diff.x + diff.z * diff.z);
+
+      if (!(dist3d < 1e-5f) && dist2d > 10.0f) {
+        b3Body_SetLinearVelocity(
+            e->body_id,
+            ORDER_VELOCITY(diff, ROBOT_TOP_SPEED[e->as.robot.robot_kind]));
+      } else {
+        e->as.robot.order.kind = ORDER_NONE;
+      }
+    } break;
 
     default:
       break;
@@ -515,9 +581,9 @@ static inline void update_entities(World *world) {
           for (uint8_t j = 0; j < world->num_computers; ++j) {
             if (e == world->computers[j]) {
               world->computers[j] =
-                  world->computers[--world->num_computers]; // Overwrite it with
-                                                            // the last computer
-                                                            // in list
+                  world->computers[--world->num_computers]; // Overwrite it
+                                                            // with the last
+                                                            // computer in list
               world->computers[world->num_computers] =
                   NULL; // Remove the duplicate.
             }

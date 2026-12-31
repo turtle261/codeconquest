@@ -54,7 +54,8 @@ typedef enum OrderKind {
 typedef enum QueryKind {
   QUERY_NONE = 0,
   QUERY_GET_VELOCITY,
-  QUERY_GET_POSITION
+  QUERY_GET_POSITION,
+  QUERY_LOOK_AROUND
 } QueryKind;
 
 typedef struct Order {

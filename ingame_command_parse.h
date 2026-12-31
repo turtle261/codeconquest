@@ -67,6 +67,9 @@ static inline Commands parse_command_lines(int fd) {
       } else if (sscanf(buf, "?POS %hu ", &id) == 1) {
         retval.list_of_commands[retval.len++] =
             (Command){.type = 0, .kind = QUERY_GET_POSITION, .robot_id = id};
+      } else if (sscanf(buf, "?SEE %hu ", &id) == 1) {
+        retval.list_of_commands[retval.len++] =
+            (Command){.type = 0, .kind = QUERY_LOOK_AROUND, .robot_id = id};
       }
     }
   }
