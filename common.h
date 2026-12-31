@@ -64,3 +64,6 @@ typedef struct Order {
   uint8_t kind; // OrderKind
   b3Vec3 set_data;
 } Order;
+
+#define BUILD_MENU_W 128
+#define THUMBNAIL_SIZE 200

@@ -66,8 +66,12 @@ int main(int argc, char **argv) {
 
   while (want_window_open()) {
     step_world(world);
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+        GetMouseX() >= BUILD_MENU_W) {
       pick_entity(world); // Enable picker
+    }
+    if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+      world->build_choice = -1; /* cancel build */
     }
     draw_entities(world);
     end_world_step(world, selection_hud);

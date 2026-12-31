@@ -114,7 +114,8 @@ typedef struct EntityDef {
   float scale;
   Model model;
   b3HullData *hull;
-  uint8_t kind;
+  uint8_t kind;              /* EntityKind*/
+  RenderTexture2D thumbnail; /* For in-game build menu */
 } EntityDef;
 
 typedef enum RobotKind {
@@ -222,6 +223,7 @@ typedef struct World {
   uint8_t num_computers; /* Also number of alive players */
   Entity *robot_by_id[65536];
   Player players[MAX_COMPUTERS];
+  int8_t build_choice;
 } World;
 
 static inline void init_entity_specialties(Entity *e) {
@@ -286,6 +288,27 @@ static inline b3HullData *hull_from_mesh(Mesh mesh, Vector3 scale) {
   return hull;
 }
 
+/* Render the entity model and make a thumbnail to store in EntityDef */
+static inline RenderTexture2D make_thumbnail(Model model) {
+  BoundingBox box = GetModelBoundingBox(model);
+  Vector3 center = Vector3Lerp(box.min, box.max, 0.5f);
+  float size = Vector3Distance(box.min, box.max);
+  Camera3D cam = {.position = Vector3AddValue(center, size),
+                  .target = center,
+                  .up = {0, 1, 0},
+                  .fovy = size,
+                  .projection = CAMERA_ORTHOGRAPHIC};
+  RenderTexture2D rt = LoadRenderTexture(THUMBNAIL_SIZE, THUMBNAIL_SIZE);
+  BeginTextureMode(rt);
+  ClearBackground(BLANK);
+  BeginMode3D(cam);
+  DrawModel(model, (Vector3){0}, 1.0f, WHITE);
+  EndMode3D();
+  EndTextureMode();
+  SetTextureFilter(rt.texture, TEXTURE_FILTER_BILINEAR);
+  return rt;
+}
+
 /* Create and begin rendering a default world (3D, 10m/s downwards gravity) */
 static inline World *create_world(unsigned char fps,
                                   unsigned short resolution_width,
@@ -305,6 +328,8 @@ static inline World *create_world(unsigned char fps,
   retval->resolution <<= 12; // Shift the width over
   retval->resolution += resolution_height;
   retval->fps = fps;
+
+  retval->build_choice = -1;
 
   b3WorldDef world_definition = b3DefaultWorldDef();
   retval->world_id = b3CreateWorld(&world_definition);
@@ -337,6 +362,8 @@ static inline World *create_world(unsigned char fps,
   /* Initialize Assets: load them into memory */
   for (uint8_t i = 0; i < num_asset_defs; ++i) {
     retval->entity_definitions[i].model = LoadModel(defs[i].model_source);
+    retval->entity_definitions[i].thumbnail =
+        make_thumbnail(retval->entity_definitions[i].model);
     retval->entity_definitions[i].scale = defs[i].scale;
     retval->entity_definitions[i].kind = defs[i].kind;
     retval->entity_definitions[i].hull =
@@ -357,6 +384,7 @@ static inline void delete_world(World *this) {
     for (uint8_t i = 0; i < this->defined_entity_count; ++i) {
       b3DestroyHull(this->entity_definitions[i].hull); // this is our copy
       UnloadModel(this->entity_definitions[i].model);
+      UnloadRenderTexture(this->entity_definitions[i].thumbnail);
     }
     free(this->entity_definitions);
     for (uint32_t i = 0; i < this->num_entities; ++i) {
@@ -386,8 +414,8 @@ static inline void create_entity(World *world, uint8_t entity_id,
     return;
   }
   retval->def = &world->entity_definitions[entity_id];
-  init_entity_specialties(retval);
   retval->owner = owner;
+  init_entity_specialties(retval);
   b3BodyDef bodyDef = b3DefaultBodyDef();
   bodyDef.type = b3_dynamicBody;
   bodyDef.position = position;
@@ -851,15 +879,27 @@ static inline void end_world_step(World *world,
 
 static inline void pick_entity(World *world) {
   Ray ray = GetScreenToWorldRay(GetMousePosition(), world->camera); /* raylib */
+  b3Vec3 ground;
   b3RayResult r = b3World_CastRayClosest(
       world->world_id, to_b3vec3(ray.position),
       to_b3vec3(Vector3Scale(ray.direction, 1000.0f)), /* ray length */
       b3DefaultQueryFilter());
+  if (ray.direction.y < 0.0f) {
+    float t = -ray.position.y / ray.direction.y;
+    ground =
+        to_b3vec3(Vector3Add(ray.position, Vector3Scale(ray.direction, t)));
+  }
+  ground.y += 1;
   if (!r.hit) {
     world->selected = NULL;
+
   } else {
+
     b3BodyId body = b3Shape_GetBody(r.shapeId);
     world->selected = (Entity *)b3Body_GetUserData(body);
+    if (!world->selected && world->build_choice != -1) {
+      create_entity(world, world->build_choice, ground, 1);
+    }
   }
 }
 
@@ -926,6 +966,34 @@ static inline void robot_select(const char *title, uint16_t stone,
                                 max_capacity),
              256, 0);
 }
+
+static inline void build_menu(World *world) {
+  GuiPanel((Rectangle){0, 0, BUILD_MENU_W, GetScreenHeight()}, "Build");
+  float y = 32;
+
+  for (int i = 0; i < world->defined_entity_count; i++) {
+    EntityDef *def = &world->entity_definitions[i];
+    if (def->kind != KIND_BUILDING && def->kind != KIND_ROBOT) {
+      continue;
+    }
+
+    Rectangle button = {8, y, 112, 112};
+    if (GuiButton(button, "")) {
+      world->build_choice = i; /* respond to click on the button here*/
+    }
+
+    /* negative height because render textures are upside down */
+    DrawTexturePro(def->thumbnail.texture,
+                   (Rectangle){0, 0, THUMBNAIL_SIZE, -THUMBNAIL_SIZE},
+                   (Rectangle){button.x + 6, button.y + 6, 100, 100},
+                   (Vector2){0}, 0, WHITE);
+    if (world->build_choice == i) {
+      DrawRectangleLinesEx(button, 3, ORANGE);
+    }
+    y += 120;
+  }
+}
+
 static inline void player_hud(World *world) {
   Rectangle groupbox = (Rectangle){RESOURCE_HUD_W - RESOURCE_HUD_MARGIN,
                                    RESOURCE_HUD_H - 48 - RESOURCE_HUD_MARGIN,
@@ -957,6 +1025,7 @@ static inline void player_hud(World *world) {
       (Rectangle){x, groupbox.y + 84, w, 24},
       (char *)TextFormat("Oil: %u", world->players[1].resources.resource_oil),
       256, 0);
+  build_menu(world);
 }
 
 static inline void selection_hud(World *world) {
