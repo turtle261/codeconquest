@@ -149,6 +149,20 @@ typedef enum BuildingKind {
   BUILDING_KIND_STRUCTURE
 } BuildingKind;
 
+struct player_resources {
+  uint32_t resource_stone;
+  uint32_t resource_metal;
+  uint32_t resource_silicon;
+  uint32_t resource_oil;
+};
+
+static const struct player_resources robot_kind_costs[] = {
+    {16384, 16384, 16384, 0},
+    {0, 16384, 16384, 0},
+};
+static const struct player_resources building_kind_costs[] = {
+    {32768, 16384, 16384, 0}, {16384, 16384, 16384, 0}};
+
 /* Give a b3Vec3 and speed multiplier based on the type of robot. Returns a
  * valid speed */
 #define ORDER_VELOCITY(v, speed)                                               \
@@ -190,13 +204,6 @@ typedef struct Entity {
   uint8_t owner : 3; // 0 is no player; 1..7=players; 1 = main player;
 } Entity;
 
-struct player_resources {
-  uint32_t resource_metal;
-  uint32_t resource_stone;
-  uint32_t resource_silicon;
-  uint32_t resource_oil;
-};
-
 typedef struct Player {
   struct player_resources resources;
 } Player;
@@ -225,6 +232,75 @@ typedef struct World {
   Player players[MAX_COMPUTERS];
   int8_t build_choice;
 } World;
+
+/* Returns true if the player was charged, otherwise false if they can't afford
+ */
+static inline bool charge_player_entity(struct player_resources *res,
+                                        uint8_t choice, World *world) {
+
+  switch ((EntityKind)world->entity_definitions[choice].kind) {
+  case KIND_BUILDING:
+    if (res->resource_metal >=
+            building_kind_costs[world->entity_definitions[choice].kind]
+                .resource_metal &&
+        res->resource_stone >=
+            building_kind_costs[world->entity_definitions[choice].kind]
+                .resource_stone &&
+        res->resource_silicon >=
+            building_kind_costs[world->entity_definitions[choice].kind]
+                .resource_silicon &&
+        res->resource_oil >=
+            building_kind_costs[world->entity_definitions[choice].kind]
+                .resource_oil) {
+      res->resource_metal -=
+          building_kind_costs[world->entity_definitions[choice].kind]
+              .resource_metal;
+      res->resource_stone -=
+          building_kind_costs[world->entity_definitions[choice].kind]
+              .resource_stone;
+      res->resource_silicon -=
+          building_kind_costs[world->entity_definitions[choice].kind]
+              .resource_silicon;
+      res->resource_oil -=
+          building_kind_costs[world->entity_definitions[choice].kind]
+              .resource_oil;
+      return true;
+    }
+
+    break;
+  case KIND_ROBOT:
+    if (res->resource_metal >=
+            robot_kind_costs[world->entity_definitions[choice].kind]
+                .resource_metal &&
+        res->resource_stone >=
+            robot_kind_costs[world->entity_definitions[choice].kind]
+                .resource_stone &&
+        res->resource_silicon >=
+            robot_kind_costs[world->entity_definitions[choice].kind]
+                .resource_silicon &&
+        res->resource_oil >=
+            robot_kind_costs[world->entity_definitions[choice].kind]
+                .resource_oil) {
+      res->resource_metal -=
+          robot_kind_costs[world->entity_definitions[choice].kind]
+              .resource_metal;
+      res->resource_stone -=
+          robot_kind_costs[world->entity_definitions[choice].kind]
+              .resource_stone;
+      res->resource_silicon -=
+          robot_kind_costs[world->entity_definitions[choice].kind]
+              .resource_silicon;
+      res->resource_oil -=
+          robot_kind_costs[world->entity_definitions[choice].kind].resource_oil;
+      return true;
+    }
+    break;
+  default:
+    break;
+  }
+
+  return false;
+}
 
 static inline void init_entity_specialties(Entity *e) {
   switch ((EntityKind)e->def->kind) {
@@ -897,7 +973,9 @@ static inline void pick_entity(World *world) {
 
     b3BodyId body = b3Shape_GetBody(r.shapeId);
     world->selected = (Entity *)b3Body_GetUserData(body);
-    if (!world->selected && world->build_choice != -1) {
+    if (!world->selected && world->build_choice != -1 &&
+        charge_player_entity(&world->players[1].resources, world->build_choice,
+                             world)) {
       create_entity(world, world->build_choice, ground, 1);
     }
   }

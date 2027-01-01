@@ -31,10 +31,15 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #define RANDOM_SEED 26
 
 /* General helper functions */
-static inline Vector3 to_vec3(b3Vec3 v) { return (Vector3){v.x, v.y, v.z}; }
+// static inline Vector3 to_vec3(b3Vec3 v) { return (Vector3){v.x, v.y, v.z}; }
 
-static inline b3Vec3 to_b3vec3(Vector3 v) { return (b3Vec3){v.x, v.y, v.z}; }
+// static inline b3Vec3 to_b3vec3(Vector3 v) { return (b3Vec3){v.x, v.y, v.z}; }
 
+#define to_vec3(v)                                                             \
+  (Vector3) { v.x, v.y, v.z }
+
+#define to_b3vec3(v)                                                           \
+  (b3Vec3) { v.x, v.y, v.z }
 /* UI */
 
 #define RESOURCE_HUD_W 208
